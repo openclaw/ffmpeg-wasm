@@ -214,27 +214,16 @@ function markdownToHtml(markdown: string, page: Page) {
       continue;
     }
 
-    const unordered = /^-\s+(?<text>.+)$/u.exec(line);
-    if (unordered?.groups) {
+    const listItem = /^(?<marker>-|\d+\.)\s+(?<text>.+)$/u.exec(line);
+    if (listItem?.groups) {
       flushParagraph();
-      if (list !== "ul") {
+      const kind = listItem.groups.marker === "-" ? "ul" : "ol";
+      if (list !== kind) {
         closeList();
-        list = "ul";
-        html.push("<ul>");
+        list = kind;
+        html.push(`<${kind}>`);
       }
-      html.push(`<li>${inline(unordered.groups.text, page)}</li>`);
-      continue;
-    }
-
-    const ordered = /^\d+\.\s+(?<text>.+)$/u.exec(line);
-    if (ordered?.groups) {
-      flushParagraph();
-      if (list !== "ol") {
-        closeList();
-        list = "ol";
-        html.push("<ol>");
-      }
-      html.push(`<li>${inline(ordered.groups.text, page)}</li>`);
+      html.push(`<li>${inline(listItem.groups.text, page)}</li>`);
       continue;
     }
 
