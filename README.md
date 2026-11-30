@@ -193,7 +193,7 @@ node lib/src/ffprobe-cli.js -v error -show_entries format=duration -of default=n
 node lib/src/cli.js -hide_banner -loglevel error -i input.mp4 -vn -ac 1 -ar 16000 audio.wav
 node lib/src/ffprobe-cli.js -v error -show_format input.mp4
 node lib/src/cli.js -hide_banner -i input.mp4 -frames:v 1 frame.png
-node lib/src/cli.js -hide_banner -ss 0 -i input.mp4 -t 5 -map 0:v:0 -map 0:a? -c copy -movflags +faststart clip.mp4
+node lib/src/cli.js -hide_banner -ss 0 -i input.mp4 -t 5 -map 0:v:0 -map "0:a?" -c copy -movflags +faststart clip.mp4
 ```
 
 The package also declares `ffmpeg-wasm` and `ffprobe-wasm` bin entries for downstream package-manager linking.
