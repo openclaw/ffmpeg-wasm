@@ -34,17 +34,6 @@ interface RuntimeResult {
   };
 }
 
-interface RenderState {
-  bytes: number;
-  name: string;
-  operation: string;
-}
-
-interface ProgressState {
-  detail: string;
-  value: string;
-}
-
 interface Point {
   x: number;
   y: number;
@@ -205,43 +194,35 @@ try {
         cdp,
         "!document.querySelector('.video-quality-field')?.classList.contains('hidden') && document.querySelector('[data-testid=command-preview]')?.value.includes('scale=1280:-2,format=yuv420p') && document.querySelector('[data-testid=command-preview]')?.value.includes('-c:v mpeg4')",
       );
-      await cdp.send("Runtime.evaluate", { expression: "delete globalThis.__lastRender" });
-      await clickSelector(cdp, "[data-testid=render-button]");
-      await waitFor(cdp, "!!globalThis.__lastRender", 120_000);
-      const videoState = await readState(cdp);
-      if (videoState.lastRender.operation !== "video-mp4" || videoState.lastRender.bytes <= 1000) {
-        throw new Error(`Unexpected video render result: ${JSON.stringify(videoState.lastRender)}`);
+      const videoUrl = await renderPreview(cdp, "video", "smaller.mp4");
+      const video = await runtimeEvaluate(
+        cdp,
+        `(async () => {
+        const blob = await (await fetch(${JSON.stringify(videoUrl)})).blob();
+        return blob.size > 1000 && await blob.slice(4, 8).text() === "ftyp";
+      })()`,
+      );
+      if (video.result?.value !== true) {
+        throw new Error("The video preview does not contain an MP4 file");
       }
-      if (staticMode && videoState.lastProgress.value !== "100%") {
-        throw new Error(`Missing video progress state: ${JSON.stringify(videoState.lastProgress)}`);
-      }
-      if (
-        !videoState.outputVideo ||
-        !videoState.outputSource.startsWith("blob:") ||
-        videoState.status !== "Rendered"
-      ) {
-        throw new Error(`Unexpected video UI state: ${JSON.stringify(videoState)}`);
+      if (staticMode) {
+        const progress = await runtimeEvaluate(cdp, "globalThis.__lastProgress?.value");
+        if (progress.result?.value !== "100%") {
+          throw new Error("Static render did not reach 100%");
+        }
       }
       await clickSelector(cdp, "[data-testid=preset-audio-mp3]");
-      await cdp.send("Runtime.evaluate", { expression: "delete globalThis.__lastRender" });
-      await clickSelector(cdp, "[data-testid=render-button]");
-      await waitFor(cdp, "globalThis.__lastRender?.operation === 'audio-mp3'", 120_000);
-      const audioState = await readState(cdp);
-      if (
-        audioState.lastRender.bytes <= 1000 ||
-        !audioState.outputAudio ||
-        !audioState.outputSource.startsWith("blob:")
-      ) {
-        throw new Error(`Unexpected audio render result: ${JSON.stringify(audioState)}`);
-      }
+      await renderPreview(cdp, "audio", "audio.mp3");
+      await waitFor(
+        cdp,
+        "document.querySelector('[data-testid=output-viewer] audio')?.duration > 0",
+      );
       await clickSelector(cdp, "[data-testid=preset-poster-png]");
-      await cdp.send("Runtime.evaluate", { expression: "delete globalThis.__lastRender" });
-      await clickSelector(cdp, "[data-testid=render-button]");
-      await waitFor(cdp, "globalThis.__lastRender?.operation === 'poster-png'", 120_000);
-      const imageState = await readState(cdp);
-      if (!imageState.outputImage || !imageState.outputSource.startsWith("blob:")) {
-        throw new Error(`Unexpected image render result: ${JSON.stringify(imageState)}`);
-      }
+      const posterUrl = await renderPreview(cdp, "img", "poster.png");
+      await waitFor(
+        cdp,
+        "document.querySelector('[data-testid=output-viewer] img')?.naturalWidth === 1280",
+      );
       await clickSelector(cdp, "[data-testid=sample-button]");
       await waitFor(
         cdp,
@@ -250,15 +231,13 @@ try {
       );
       const discardedOutput = await runtimeEvaluate(
         cdp,
-        `fetch(${JSON.stringify(imageState.outputSource)}).then(() => false, () => true)`,
+        `fetch(${JSON.stringify(posterUrl)}).then(() => false, () => true)`,
       );
       if (discardedOutput.result?.value !== true) {
         throw new Error("Loading new media left the discarded output Blob URL accessible");
       }
       await writeFile(screenshotPath, await captureFullPageScreenshot(cdp));
-      console.log(
-        `playground e2e ok (${mode}, ${videoState.lastRender.name}, ${audioState.lastRender.name})`,
-      );
+      console.log(`playground e2e ok (${mode})`);
       console.log(`screenshot: ${screenshotPath}`);
     } catch (error) {
       await writeFailureState(cdp);
@@ -568,36 +547,18 @@ async function waitForDevtoolsEndpoint(debugPort: number) {
   throw new Error(`Timed out waiting for Chrome DevTools on port ${debugPort}`);
 }
 
-async function readState(cdp: CdpClient) {
-  const result = await runtimeEvaluate(
+async function renderPreview(cdp: CdpClient, element: "video" | "audio" | "img", name: string) {
+  await clickSelector(cdp, "[data-testid=render-button]");
+  const source = `document.querySelector('[data-testid=output-viewer] ${element}')?.src`;
+  await waitFor(
     cdp,
-    `JSON.stringify({
-      status: document.querySelector('[data-testid=status-text]').textContent,
-      outputTitle: document.querySelector('[data-testid=output-title]').textContent,
-      outputMetrics: document.querySelector('[data-testid=output-metrics]').textContent,
-      outputAudio: !!document.querySelector('[data-testid=output-viewer] audio'),
-      outputImage: !!document.querySelector('[data-testid=output-viewer] img'),
-      outputSource: document.querySelector('[data-testid=output-viewer] video, [data-testid=output-viewer] audio, [data-testid=output-viewer] img')?.src ?? "",
-      outputVideo: !!document.querySelector('[data-testid=output-viewer] video'),
-      lastProgress: globalThis.__lastProgress,
-      lastRender: globalThis.__lastRender
-    })`,
+    `document.querySelector('[data-testid=status-text]')?.textContent === "Rendered"
+    && document.querySelector('[data-testid=output-title]')?.textContent === ${JSON.stringify(name)}
+    && ${source}?.startsWith("blob:")`,
+    120_000,
   );
-  const value = result.result?.value;
-  if (typeof value !== "string") {
-    throw new TypeError("Missing playground state");
-  }
-  const parsed = asRecord(parseJson(value));
-  return {
-    lastProgress: asProgressState(parsed.lastProgress),
-    lastRender: asRenderState(parsed.lastRender),
-    outputAudio: parsed.outputAudio === true,
-    outputImage: parsed.outputImage === true,
-    outputSource: asString(parsed.outputSource),
-    outputTitle: asString(parsed.outputTitle),
-    outputVideo: parsed.outputVideo === true,
-    status: asString(parsed.status),
-  };
+  const preview = await runtimeEvaluate(cdp, source);
+  return asString(preview.result?.value);
 }
 
 async function clickSelector(cdp: CdpClient, selector: string) {
@@ -788,23 +749,6 @@ function asRuntimeResult(value: unknown): RuntimeResult {
   const record = asRecord(value);
   const result = record.result === undefined ? undefined : asRecord(record.result);
   return { result };
-}
-
-function asRenderState(value: unknown): RenderState {
-  const record = asRecord(value);
-  return {
-    bytes: asNumber(record.bytes),
-    name: asString(record.name),
-    operation: asString(record.operation),
-  };
-}
-
-function asProgressState(value: unknown): ProgressState {
-  const record = asRecord(value);
-  return {
-    detail: asString(record.detail),
-    value: asString(record.value),
-  };
 }
 
 function asPoint(value: unknown): Point {

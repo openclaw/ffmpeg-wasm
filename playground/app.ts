@@ -40,16 +40,8 @@ function isProbeResult(value: unknown): value is ProbeResult {
 
 interface RenderOutput {
   blob: Blob;
-  ffmpegArgs?: string | null;
   name: string;
   url?: string;
-}
-
-interface LastRenderState {
-  args: string[] | null;
-  bytes: number;
-  name: string;
-  operation: Operation;
 }
 
 interface LastProgressState {
@@ -85,7 +77,6 @@ interface BrowserSaveOptions {
 
 type BrowserGlobal = typeof globalThis & {
   __lastProgress?: LastProgressState;
-  __lastRender?: LastRenderState;
   showSaveFilePicker?: (options: BrowserSaveOptions) => Promise<BrowserFileHandle>;
 };
 
@@ -171,14 +162,6 @@ function sourceFile() {
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
-}
-
-function parseArgs(raw: string | null | undefined) {
-  if (raw === null || raw === undefined || raw.length === 0) {
-    return null;
-  }
-  const parsed: unknown = JSON.parse(raw);
-  return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : null;
 }
 
 function runAsync(action: () => Promise<void>): () => void {
@@ -337,8 +320,6 @@ async function setSourceFile(file: File) {
   }
   state.lastOutput = null;
   hideProgress();
-  // oxlint-disable-next-line no-underscore-dangle -- Stable browser E2E test hook.
-  delete browserGlobal.__lastRender;
   if (state.inputUrl !== null) {
     URL.revokeObjectURL(state.inputUrl);
   }
@@ -471,13 +452,6 @@ function setLastOutput(output: RenderOutput) {
     formatBytes(output.blob.size),
     formatDelta(delta),
   ]);
-  // oxlint-disable-next-line no-underscore-dangle -- Stable browser E2E test hook.
-  browserGlobal.__lastRender = {
-    args: parseArgs(output.ffmpegArgs),
-    bytes: output.blob.size,
-    name: output.name,
-    operation: state.operation,
-  };
 }
 
 async function saveLastOutput() {
@@ -671,7 +645,6 @@ async function renderWithBackend(): Promise<RenderOutput> {
   }
   return {
     blob: await response.blob(),
-    ffmpegArgs: response.headers.get("X-Ffmpeg-Args"),
     name: response.headers.get("X-Output-Name") ?? defaultOutputName(),
   };
 }
@@ -714,7 +687,6 @@ async function renderWithBrowserFfmpac(file: File): Promise<RenderOutput> {
   }
   return {
     blob: new Blob([result.outputFile], { type: outputs[operation].mimeType }),
-    ffmpegArgs: JSON.stringify(args),
     name: outputName,
   };
 }
