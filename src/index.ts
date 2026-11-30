@@ -2,7 +2,6 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { constants } from "node:os";
 import { resolve } from "node:path";
-import { endChildStdin } from "./end-stdin.js";
 
 const here = import.meta.dirname;
 const root = resolve(here, "..", "..");
@@ -209,8 +208,9 @@ function spawnTool(
     }
     try {
       options.onSpawn?.(child);
-      if (options.stdin !== undefined) {
-        endChildStdin(child.stdin, options.stdin, onStdinError);
+      if (options.stdin !== undefined && child.stdin) {
+        child.stdin.on("error", onStdinError);
+        child.stdin.end(options.stdin);
       }
     } catch (error) {
       finishReject(toError(error));
