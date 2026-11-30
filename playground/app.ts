@@ -1,8 +1,4 @@
-import {
-  isCurrentSource,
-  resultForCurrentSource,
-  statusForRenderProgress,
-} from "./current-source.js";
+import { isCurrentSource, statusForRenderProgress } from "./current-source.js";
 
 type Operation = "audio-mp3" | "audio-wav" | "clip-mp4" | "hash-raw" | "poster-png" | "video-mp4";
 export type WorkbenchOperation = Operation;
@@ -395,12 +391,11 @@ async function setSourceFile(file: File) {
   setStatus("Probing", "busy");
   try {
     const probed = await probeFile(file);
-    const current = resultForCurrentSource(file, state.file, probed);
-    if (current === null) {
+    if (!isCurrentSource(file, state.file)) {
       return;
     }
-    state.probe = current;
-    updateSourceMetrics(file, current);
+    state.probe = probed;
+    updateSourceMetrics(file, probed);
     setStatus("Ready", "idle");
   } catch (error) {
     if (!isCurrentSource(file, state.file)) {
@@ -471,18 +466,17 @@ async function renderOutput(saveAfterRender: boolean) {
   elements.renderSaveButton.disabled = true;
   try {
     const rendered = await renderWithBackend();
-    const fresh = resultForCurrentSource(source, state.file, rendered);
-    if (fresh === null) {
+    if (!isCurrentSource(source, state.file)) {
       return;
     }
-    setLastOutput(fresh);
+    setLastOutput(rendered);
     if (saveHandle !== null) {
-      await writeBlobToHandle(saveHandle, fresh.blob);
+      await writeBlobToHandle(saveHandle, rendered.blob);
       if (isCurrentSource(source, state.file)) {
         setStatus("Saved", "idle");
       }
     } else if (saveAfterRender) {
-      downloadBlob(fresh.blob, fresh.name);
+      downloadBlob(rendered.blob, rendered.name);
       setStatus("Downloaded", "idle");
     } else {
       setStatus("Rendered", "idle");
