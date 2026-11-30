@@ -1,3 +1,9 @@
+import type {
+  BrowserToolRequest,
+  BrowserWorkerResponse,
+  BrowserWorkerSuccess,
+} from "./worker-protocol.js";
+
 interface BrowserToolModule {
   FS: {
     readFile: (path: string) => Uint8Array;
@@ -5,48 +11,9 @@ interface BrowserToolModule {
   };
 }
 
-interface BrowserToolRequest {
-  args: string[];
-  id: number;
-  inputBuffer: ArrayBuffer;
-  inputPath: string;
-  outputPath?: string;
-  tool: "ffmpeg" | "ffprobe";
-}
-
-export type BrowserToolEntrypoint = BrowserToolRequest;
-
-interface BrowserToolSuccess {
-  exitCode: number;
-  id: number;
-  ok: true;
-  outputFile?: ArrayBuffer;
-  stderrText: string;
-  stdoutText: string;
-}
-
-interface BrowserToolFailure {
-  error: string;
-  id: number;
-  ok: false;
-  stderrText?: string;
-}
-
-interface BrowserToolProgress {
-  id: number;
-  progress: {
-    frame?: number;
-    outTimeSeconds?: number;
-    phase: "continue" | "end";
-    speed?: string;
-  };
-  type: "progress";
-}
-
 type BrowserToolFactory = (options: Record<string, unknown>) => Promise<BrowserToolModule>;
-type BrowserToolResponse = BrowserToolFailure | BrowserToolProgress | BrowserToolSuccess;
 type WorkerScope = typeof globalThis & {
-  postMessage: (message: BrowserToolResponse, transfer?: Transferable[]) => void;
+  postMessage: (message: BrowserWorkerResponse, transfer?: Transferable[]) => void;
 };
 
 const workerScope = globalThis as WorkerScope;
@@ -62,7 +29,6 @@ async function runTool(request: BrowserToolRequest) {
   const reportProgress = progressReporter(request.id);
   try {
     const factory = await browserToolFactory(request.tool);
-    let exitCode: number | undefined;
     let resolveExit: (code: number) => void = () => {};
     const exitPromise = new Promise<number>((resolvePromise) => {
       resolveExit = resolvePromise;
@@ -70,10 +36,7 @@ async function runTool(request: BrowserToolRequest) {
     const module = await factory({
       arguments: request.args,
       locateFile: (name: string) => `wasm/${name}`,
-      onExit: (code: number) => {
-        exitCode = code;
-        resolveExit(code);
-      },
+      onExit: resolveExit,
       print: (line: string) => stdout.push(line),
       printErr: (line: string) => {
         if (!reportProgress(line)) {
@@ -85,7 +48,7 @@ async function runTool(request: BrowserToolRequest) {
       },
       thisProgram: request.tool,
     });
-    const finalExitCode = await browserToolExitCode(exitCode, exitPromise);
+    const finalExitCode = await exitPromise;
     const response = successResponse(request, module, finalExitCode, stdout, stderr);
     const transfer = response.outputFile === undefined ? [] : [response.outputFile];
     workerScope.postMessage(response, transfer);
@@ -183,7 +146,7 @@ function successResponse(
   exitCode: number,
   stdout: string[],
   stderr: string[],
-): BrowserToolSuccess {
+): BrowserWorkerSuccess {
   const outputBytes =
     exitCode === 0 && request.outputPath !== undefined
       ? module.FS.readFile(request.outputPath)
@@ -197,13 +160,6 @@ function successResponse(
     stderrText: stderr.join("\n"),
     stdoutText: stdout.join("\n"),
   };
-}
-
-function browserToolExitCode(currentExitCode: number | undefined, exitPromise: Promise<number>) {
-  if (currentExitCode !== undefined) {
-    return currentExitCode;
-  }
-  return exitPromise;
 }
 
 async function browserToolFactory(tool: "ffmpeg" | "ffprobe"): Promise<BrowserToolFactory> {
