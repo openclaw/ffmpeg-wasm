@@ -1,7 +1,6 @@
+import { buildCommand, outputs, type Operation } from "./command.js";
 import { isCurrentSource, statusForRenderProgress } from "./current-source.js";
 
-type Operation = "audio-mp3" | "audio-wav" | "clip-mp4" | "hash-raw" | "poster-png" | "video-mp4";
-export type WorkbenchOperation = Operation;
 type StatusMode = "busy" | "error" | "idle";
 
 interface Preset {
@@ -733,7 +732,7 @@ async function probeFileInBrowser(file: File): Promise<ProbeResult> {
 async function renderWithBrowserFfmpac(file: File): Promise<RenderOutput> {
   const operation = state.operation;
   const inputPath = `/input${inputExtension(file.name)}`;
-  const outputName = displayOutputName();
+  const outputName = outputs[state.operation].fileName;
   const outputPath = `/${outputName}`;
   const args = buildBackendArgs(inputPath, outputPath);
   const result = await runBrowserTool("ffmpeg", {
@@ -750,7 +749,7 @@ async function renderWithBrowserFfmpac(file: File): Promise<RenderOutput> {
     throw new Error("ffmpeg did not produce an output file");
   }
   return {
-    blob: new Blob([result.outputFile], { type: mimeForPreset(operation) }),
+    blob: new Blob([result.outputFile], { type: outputs[operation].mimeType }),
     ffmpegArgs: JSON.stringify(args),
     name: outputName,
   };
@@ -977,164 +976,26 @@ function buildQuery() {
 
 function buildDisplayArgs(): string[] {
   const input = state.file?.name ?? "input.mp4";
-  return buildBackendArgs(input, displayOutputName());
+  return buildBackendArgs(input, outputs[state.operation].fileName);
 }
 
 function buildBackendArgs(input: string, output: string): string[] {
-  switch (state.operation) {
-    case "clip-mp4": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-ss",
-        elements.startInput.value,
-        "-i",
-        input,
-        "-t",
-        elements.durationInput.value,
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a?",
-        "-c",
-        "copy",
-        "-movflags",
-        "+faststart",
-        output,
-      ];
-    }
-    case "poster-png": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-ss",
-        elements.frameInput.value,
-        "-i",
-        input,
-        "-frames:v",
-        "1",
-        "-vf",
-        `scale=${elements.widthSelect.value}:-2`,
-        "-update",
-        "1",
-        output,
-      ];
-    }
-    case "video-mp4": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-ss",
-        elements.startInput.value,
-        "-i",
-        input,
-        "-t",
-        elements.durationInput.value,
-        "-vf",
-        `scale=${elements.widthSelect.value}:-2,format=yuv420p`,
-        "-c:v",
-        "mpeg4",
-        "-q:v",
-        videoQuality(elements.qualitySelect.value),
-        "-an",
-        "-movflags",
-        "+faststart",
-        output,
-      ];
-    }
-    case "audio-mp3": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        input,
-        "-vn",
-        "-ac",
-        elements.channelsSelect.value,
-        "-ar",
-        elements.sampleRateSelect.value,
-        "-b:a",
-        elements.bitrateSelect.value,
-        output,
-      ];
-    }
-    case "audio-wav": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        input,
-        "-vn",
-        "-ac",
-        elements.channelsSelect.value,
-        "-ar",
-        elements.sampleRateSelect.value,
-        "-sample_fmt",
-        "s16",
-        output,
-      ];
-    }
-    case "hash-raw": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-ss",
-        elements.frameInput.value,
-        "-i",
-        input,
-        "-frames:v",
-        "1",
-        "-vf",
-        "scale=32:32,format=gray",
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "gray",
-        output,
-      ];
-    }
-    default: {
-      throw new Error("Unsupported operation");
-    }
-  }
-}
-
-function displayOutputName() {
-  switch (state.operation) {
-    case "clip-mp4": {
-      return "clip.mp4";
-    }
-    case "poster-png": {
-      return "poster.png";
-    }
-    case "video-mp4": {
-      return "smaller.mp4";
-    }
-    case "audio-mp3": {
-      return "audio.mp3";
-    }
-    case "audio-wav": {
-      return "audio.wav";
-    }
-    case "hash-raw": {
-      return "frame-gray.raw";
-    }
-    default: {
-      throw new Error("Unsupported operation");
-    }
-  }
+  return buildCommand(state.operation, input, output, {
+    start: elements.startInput.value,
+    duration: elements.durationInput.value,
+    frameTime: elements.frameInput.value,
+    width: elements.widthSelect.value,
+    quality: elements.qualitySelect.value,
+    channels: elements.channelsSelect.value,
+    sampleRate: elements.sampleRateSelect.value,
+    audioBitrate: elements.bitrateSelect.value,
+  });
 }
 
 function savePickerOptions(output: RenderOutput | null = state.lastOutput): BrowserSaveOptions {
   const preset = currentPreset();
   const extension = /\.[^.]+$/u.exec(output?.name ?? "")?.[0] ?? preset.extension;
-  const mime = output?.blob.type ?? mimeForPreset(preset.id);
+  const mime = output?.blob.type ?? outputs[preset.id].mimeType;
   return {
     id: "ffmpeg-wasm-output",
     startIn: "videos",
@@ -1227,25 +1088,6 @@ function currentPreset(): Preset {
   return presets.find((preset) => preset.id === state.operation) ?? presets[0];
 }
 
-function mimeForPreset(id: Operation) {
-  if (id === "clip-mp4") {
-    return "video/mp4";
-  }
-  if (id === "video-mp4") {
-    return "video/mp4";
-  }
-  if (id === "poster-png") {
-    return "image/png";
-  }
-  if (id === "audio-mp3") {
-    return "audio/mpeg";
-  }
-  if (id === "audio-wav") {
-    return "audio/wav";
-  }
-  return "application/octet-stream";
-}
-
 function defaultOutputName() {
   const preset = currentPreset();
   return `${baseName(state.file?.name ?? "output")}-${preset.id}${preset.extension}`;
@@ -1285,16 +1127,6 @@ function inputExtension(name: string) {
 
 function formatSeconds(value: number) {
   return String(Math.round(value * 1000) / 1000);
-}
-
-function videoQuality(quality: string) {
-  if (quality === "high") {
-    return "2";
-  }
-  if (quality === "small") {
-    return "9";
-  }
-  return "5";
 }
 
 function formatBytes(bytes: number) {

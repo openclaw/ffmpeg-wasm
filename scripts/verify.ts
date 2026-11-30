@@ -51,9 +51,8 @@ try {
     }),
   );
 
-  await step("ffprobe duration", () => okProbe(inputPath));
   await step("ffprobe json streams", () => okProbeJson(inputPath));
-  await step("ffprobe explicit distDir", () => okExplicitDist(inputPath));
+  await step("ffprobe explicit distDir", () => okProbe(inputPath, join(root, "dist")));
   await step("exec ffprobe version", () => okExecFfprobeVersion());
   await step("wav transcode", () =>
     okFfmpeg([
@@ -207,8 +206,12 @@ try {
   assertFile(join(relativeCwdPath, relativeWavName), 1024, "relative cwd transcode");
   assertFile(pngPath, 1024, "png frame");
   assertFile(rawPath, 1024, "raw hash frame");
-  assertFile(join(work, "part-000.wav"), 1024, "segment 0");
-  assertFile(join(work, "mp3-part-000.mp3"), 1024, "mp3 segment 0");
+  await step("wav and mp3 segment output", async () => {
+    await okProbeMedia(join(work, "part-000.wav"), { audioCodec: "pcm_s16le" });
+    await okProbeMedia(join(work, "part-001.wav"), { audioCodec: "pcm_s16le" });
+    await okProbeMedia(join(work, "mp3-part-000.mp3"), { audioCodec: "mp3" });
+    await okProbeMedia(join(work, "mp3-part-001.mp3"), { audioCodec: "mp3" });
+  });
 
   await step("output codec assertions", async () => {
     await okProbeMedia(inputPath, {
@@ -253,7 +256,7 @@ interface ProbeJson {
   format: ProbeFormat | null;
 }
 
-async function okProbe(input: string) {
+async function okProbe(input: string, distDir?: string) {
   const result = await runFfprobe(
     [
       "-v",
@@ -264,7 +267,7 @@ async function okProbe(input: string) {
       "default=noprint_wrappers=1:nokey=1",
       input,
     ],
-    { timeoutMs: 30_000 },
+    { distDir, timeoutMs: 30_000 },
   );
   if (result.exitCode !== 0) {
     fail("ffprobe", result);
@@ -344,28 +347,6 @@ function assertProbeComment(text: string, comment: string) {
   }
 }
 
-async function okExplicitDist(input: string) {
-  const result = await runFfprobe(
-    [
-      "-v",
-      "error",
-      "-show_entries",
-      "format=duration",
-      "-of",
-      "default=noprint_wrappers=1:nokey=1",
-      input,
-    ],
-    { distDir: join(root, "dist"), timeoutMs: 30_000 },
-  );
-  if (result.exitCode !== 0) {
-    fail("ffprobe explicit distDir", result);
-  }
-  const duration = Number(result.stdoutText.trim());
-  if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error(`explicit distDir bad duration: ${result.stdoutText}`);
-  }
-}
-
 async function okExecFfprobeVersion() {
   const exitCode = await execFfprobe(["-version"], { timeoutMs: 30_000 });
   if (exitCode !== 0) {
@@ -426,30 +407,6 @@ async function okMp4Resize(input: string, output: string) {
     "+faststart",
     output,
   ]);
-  await okProbeVideoSize(output, 80, 46);
-}
-
-async function okProbeVideoSize(input: string, width: number, height: number) {
-  const result = await runFfprobe(
-    [
-      "-v",
-      "quiet",
-      "-print_format",
-      "json",
-      "-show_entries",
-      "stream=codec_type,width,height",
-      input,
-    ],
-    { timeoutMs: 30_000 },
-  );
-  if (result.exitCode !== 0) {
-    fail("ffprobe video size", result);
-  }
-  const parsed = parseProbeJson(result.stdoutText);
-  const video = parsed.streams.find((stream) => stream.codec_type === "video");
-  if (!video || video.width !== width || video.height !== height) {
-    throw new Error(`bad video size: ${String(video?.width)}x${String(video?.height)}`);
-  }
 }
 
 interface ExpectedMedia {
