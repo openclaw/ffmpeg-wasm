@@ -1,4 +1,11 @@
 import { buildCommand, outputs, type Operation } from "./command.js";
+import type {
+  BrowserToolProgress,
+  BrowserToolRequest,
+  BrowserToolResult,
+  BrowserWorkerProgress,
+  BrowserWorkerResponse,
+} from "./worker-protocol.js";
 import {
   isCurrentSource,
   resultForCurrentSource,
@@ -78,49 +85,6 @@ interface BrowserSaveOptions {
     accept: Record<string, string[]>;
     description: string;
   }[];
-}
-
-interface BrowserToolResult {
-  exitCode: number;
-  outputFile?: ArrayBuffer;
-  stderrText: string;
-  stdoutText: string;
-}
-
-interface BrowserWorkerSuccess {
-  exitCode: number;
-  id: number;
-  ok: true;
-  outputFile?: ArrayBuffer;
-  stderrText: string;
-  stdoutText: string;
-}
-
-interface BrowserWorkerFailure {
-  error: string;
-  id: number;
-  ok: false;
-  stderrText?: string;
-}
-
-interface BrowserWorkerProgress {
-  id: number;
-  progress: {
-    frame?: number;
-    outTimeSeconds?: number;
-    phase: "continue" | "end";
-    speed?: string;
-  };
-  type: "progress";
-}
-
-type BrowserWorkerResponse = BrowserWorkerFailure | BrowserWorkerProgress | BrowserWorkerSuccess;
-
-interface BrowserToolProgress {
-  frame?: number;
-  outTimeSeconds?: number;
-  phase: "continue" | "end";
-  speed?: string;
 }
 
 type BrowserGlobal = typeof globalThis & {
@@ -855,7 +819,7 @@ async function runBrowserTool(
           inputPath: options.inputPath,
           outputPath: options.outputPath,
           tool,
-        },
+        } satisfies BrowserToolRequest,
         [inputBuffer],
       );
     });
