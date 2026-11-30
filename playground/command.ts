@@ -26,12 +26,10 @@ export function buildCommand(
   output: string,
   controls: CommandControls,
 ): string[] {
+  const args = ["-hide_banner", "-loglevel", "error"];
   switch (operation) {
     case "clip-mp4": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
+      args.push(
         "-ss",
         controls.start,
         "-i",
@@ -46,14 +44,11 @@ export function buildCommand(
         "copy",
         "-movflags",
         "+faststart",
-        output,
-      ];
+      );
+      break;
     }
     case "poster-png": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
+      args.push(
         "-ss",
         controls.frameTime,
         "-i",
@@ -64,14 +59,11 @@ export function buildCommand(
         `scale=${controls.width}:-2`,
         "-update",
         "1",
-        output,
-      ];
+      );
+      break;
     }
     case "video-mp4": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
+      args.push(
         "-ss",
         controls.start,
         "-i",
@@ -87,48 +79,21 @@ export function buildCommand(
         "-an",
         "-movflags",
         "+faststart",
-        output,
-      ];
+      );
+      break;
     }
-    case "audio-mp3": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        input,
-        "-vn",
-        "-ac",
-        controls.channels,
-        "-ar",
-        controls.sampleRate,
-        "-b:a",
-        controls.audioBitrate,
-        output,
-      ];
-    }
+    case "audio-mp3":
     case "audio-wav": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        input,
-        "-vn",
-        "-ac",
-        controls.channels,
-        "-ar",
-        controls.sampleRate,
-        "-sample_fmt",
-        "s16",
-        output,
-      ];
+      args.push("-i", input, "-vn", "-ac", controls.channels, "-ar", controls.sampleRate);
+      if (operation === "audio-mp3") {
+        args.push("-b:a", controls.audioBitrate);
+      } else {
+        args.push("-sample_fmt", "s16");
+      }
+      break;
     }
     case "hash-raw": {
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
+      args.push(
         "-ss",
         controls.frameTime,
         "-i",
@@ -141,13 +106,15 @@ export function buildCommand(
         "rawvideo",
         "-pix_fmt",
         "gray",
-        output,
-      ];
+      );
+      break;
     }
     default: {
       throw new Error("Unsupported operation");
     }
   }
+  args.push(output);
+  return args;
 }
 
 function videoQuality(quality: string) {

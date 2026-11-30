@@ -34,8 +34,11 @@ interface ProbeResult {
   streams?: ProbeStream[];
 }
 
-function isProbeResult(value: unknown): value is ProbeResult {
-  return typeof value === "object" && value !== null;
+function readProbeResult(value: unknown): ProbeResult {
+  if (typeof value !== "object" || value === null) {
+    throw new Error("Invalid probe response");
+  }
+  return value;
 }
 
 interface RenderOutput {
@@ -349,11 +352,8 @@ async function setSourceFile(file: File) {
   }
 }
 
-async function probeFile(file: File): Promise<ProbeResult> {
-  if (!hasServerBackend()) {
-    return probeFileInBrowser(file);
-  }
-  const response = await fetch("/api/probe", {
+async function postMedia(path: string, file: File): Promise<Response> {
+  const response = await fetch(path, {
     body: file,
     headers: {
       "Content-Type": "application/octet-stream",
@@ -365,11 +365,15 @@ async function probeFile(file: File): Promise<ProbeResult> {
   if (!response.ok) {
     await failFromResponse(response);
   }
-  const parsed: unknown = await response.json();
-  if (!isProbeResult(parsed)) {
-    throw new Error("Invalid probe response");
+  return response;
+}
+
+async function probeFile(file: File): Promise<ProbeResult> {
+  if (!hasServerBackend()) {
+    return probeFileInBrowser(file);
   }
-  return parsed;
+  const response = await postMedia("/api/probe", file);
+  return readProbeResult(await response.json());
 }
 
 async function renderOutput(saveAfterRender: boolean) {
@@ -639,18 +643,7 @@ async function renderWithBackend(): Promise<RenderOutput> {
     return renderWithBrowserFfmpac(file);
   }
   const query = buildQuery();
-  const response = await fetch(`/api/render?${query.toString()}`, {
-    body: file,
-    headers: {
-      "Content-Type": "application/octet-stream",
-      ...playgroundHeaders(),
-      "X-File-Name": safeHeaderName(file.name),
-    },
-    method: "POST",
-  });
-  if (!response.ok) {
-    await failFromResponse(response);
-  }
+  const response = await postMedia(`/api/render?${query.toString()}`, file);
   return {
     blob: await response.blob(),
     name: response.headers.get("X-Output-Name") ?? defaultOutputName(),
@@ -667,11 +660,7 @@ async function probeFileInBrowser(file: File): Promise<ProbeResult> {
   if (result.exitCode !== 0) {
     throw new Error(result.stderrText || "ffprobe failed");
   }
-  const parsed: unknown = JSON.parse(result.stdoutText);
-  if (!isProbeResult(parsed)) {
-    throw new Error("Invalid probe response");
-  }
-  return parsed;
+  return readProbeResult(JSON.parse(result.stdoutText));
 }
 
 async function renderWithBrowserFfmpac(file: File): Promise<RenderOutput> {
