@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the workbench Save dialog tied to the selected render so a newer output cannot be written under an older filename.
+
 - Update the development cleanup command to rimraf 6.1.4, which uses patched versions of glob and minimatch.
 - Pin the shared source-release workflow to a reviewed commit with complete release listing and exact-byte draft retry checks.
 - Batch main CodeQL analysis weekly while preserving PR and manual scans.

@@ -177,6 +177,28 @@ export async function assertSourceRaces(browserBackend: boolean): Promise<string
     expect(pending.length === 0, "Source changed during picker but rendering still started");
     ready();
 
+    const finishRender = async () => {
+      element("renderButton").click();
+      const request = await nextRequest();
+      request.finish();
+      await tick();
+    };
+    await finishRender();
+    element("saveButton").click();
+    await finishRender();
+    chooseHandle(handle);
+    await tick();
+    expect(!written, "Older picker wrote the replacement render");
+    expect(element("statusText").textContent === "Rendered", "Older picker changed render status");
+
+    element("saveButton").click();
+    const newSource = await select();
+    newSource.finish();
+    await tick();
+    chooseHandle(handle);
+    await tick();
+    ready();
+
     page.showSaveFilePicker = () => Promise.resolve(handle);
     element("renderSaveButton").click();
     const savingRender = await nextRequest();
@@ -189,6 +211,15 @@ export async function assertSourceRaces(browserBackend: boolean): Promise<string
     closeWrite();
     await tick();
     ready();
+    await finishRender();
+    written = false;
+    element("saveButton").click();
+    await tick();
+    expect(written, "Save did not write the selected output");
+    await finishRender();
+    closeWrite();
+    await tick();
+    expect(element("statusText").textContent === "Rendered", "Older write changed render status");
     return "ok";
   } catch (error) {
     return error instanceof Error ? error.message : String(error);

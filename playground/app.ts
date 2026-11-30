@@ -481,27 +481,35 @@ function setLastOutput(output: RenderOutput) {
 }
 
 async function saveLastOutput() {
-  if (state.lastOutput === null) {
+  const output = state.lastOutput;
+  if (output === null) {
     return;
   }
-  if (browserGlobal.showSaveFilePicker) {
-    const showSaveFilePicker = browserGlobal.showSaveFilePicker;
-    try {
-      const handle = await showSaveFilePicker(savePickerOptions());
-      await writeBlobToHandle(handle, state.lastOutput.blob);
-      setStatus("Saved", "idle");
-      return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        setStatus("Save canceled", "idle");
-        return;
-      }
-      setStatus(errorMessage(error), "error");
+  const showSaveFilePicker = browserGlobal.showSaveFilePicker;
+  if (!showSaveFilePicker) {
+    downloadBlob(output.blob, output.name);
+    setStatus("Downloaded", "idle");
+    return;
+  }
+  try {
+    const handle = await showSaveFilePicker(savePickerOptions(output));
+    if (state.lastOutput !== output) {
       return;
     }
+    await writeBlobToHandle(handle, output.blob);
+    if (state.lastOutput === output) {
+      setStatus("Saved", "idle");
+    }
+  } catch (error) {
+    if (state.lastOutput !== output) {
+      return;
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      setStatus("Save canceled", "idle");
+    } else {
+      setStatus(errorMessage(error), "error");
+    }
   }
-  downloadBlob(state.lastOutput.blob, state.lastOutput.name);
-  setStatus("Downloaded", "idle");
 }
 
 function setSourceViewer(file: File, url: string) {
@@ -956,7 +964,7 @@ function buildBackendArgs(input: string, output: string): string[] {
   });
 }
 
-function savePickerOptions(output: RenderOutput | null = state.lastOutput): BrowserSaveOptions {
+function savePickerOptions(output: RenderOutput | null): BrowserSaveOptions {
   const preset = currentPreset();
   const extension = /\.[^.]+$/u.exec(output?.name ?? "")?.[0] ?? preset.extension;
   const mime = output?.blob.type ?? outputs[preset.id].mimeType;
