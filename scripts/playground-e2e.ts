@@ -52,6 +52,9 @@ class CdpClient {
 
   private constructor(socket: WebSocket) {
     this.#socket = socket;
+    socket.addEventListener("message", (event) => {
+      this.#handleMessage(event);
+    });
     socket.addEventListener("close", () => {
       this.#rejectPending(new Error("Chrome DevTools WebSocket closed"));
     });
@@ -64,12 +67,7 @@ class CdpClient {
     return new Promise<CdpClient>((resolvePromise, reject) => {
       const socket = new WebSocket(url);
       socket.addEventListener("open", () => {
-        const client = new CdpClient(socket);
-        clients.set(socket, client);
-        resolvePromise(client);
-      });
-      socket.addEventListener("message", (event) => {
-        CdpClient.handleMessage(socket, event);
+        resolvePromise(new CdpClient(socket));
       });
       socket.addEventListener("error", () => {
         reject(new Error("Chrome DevTools WebSocket failed"));
@@ -77,20 +75,16 @@ class CdpClient {
     });
   }
 
-  public static handleMessage(socket: WebSocket, event: MessageEvent) {
-    const client = clients.get(socket);
-    if (!client) {
-      return;
-    }
+  #handleMessage(event: MessageEvent) {
     const response = asCdpResponse(parseJson(String(event.data)));
     if (typeof response.id !== "number") {
       return;
     }
-    const pending = client.#pending.get(response.id);
+    const pending = this.#pending.get(response.id);
     if (!pending) {
       return;
     }
-    client.#pending.delete(response.id);
+    this.#pending.delete(response.id);
     if (response.error) {
       pending.reject(new Error(response.error.message));
       return;
@@ -122,8 +116,6 @@ class CdpClient {
     this.#pending.clear();
   }
 }
-
-const clients = new WeakMap<WebSocket, CdpClient>();
 
 const server = staticMode ? startStaticServer() : startPlaygroundServer();
 
