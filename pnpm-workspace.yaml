@@ -4,6 +4,6 @@ allowBuilds:
   sharp: false
   workerd: false
 
-# Keep Wrangler and Miniflare on their current releases while replacing the native TLS verifier.
+# Keep the local TLS runtime pinned to the version required by Wrangler and Miniflare.
 overrides:
-  workerd: 1.20261021.1
+  workerd: 1.20261023.1

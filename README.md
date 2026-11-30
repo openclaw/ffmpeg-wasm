@@ -295,9 +295,9 @@ CI runs:
 
 CI intentionally builds from source instead of trusting checked-in wasm output. `dist/` is ignored and regenerated. The wasm job uploads `dist/`, converted media, a verification manifest, and both browser screenshots for inspection.
 
-The workspace pins the patched `workerd` 1.20261021.1 runtime for Wrangler's
-local Pages tooling while retaining the current Wrangler and Miniflare releases.
-This replaces the locally acquired TLS verifier; Cloudflare's managed production
-runtime remains supplier-owned.
+Wrangler 4.153.0 and Miniflare use the workspace-pinned `workerd`
+1.20261023.1 for local Pages development. This runtime retains the certificate
+distrust policy verified with 1.20261021.1. Cloudflare manages the production
+Pages runtime.
 
 See [RELEASING.md](RELEASING.md) for the source-only GitHub release procedure.
