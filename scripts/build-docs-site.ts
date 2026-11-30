@@ -357,24 +357,12 @@ function copyWorkbench() {
     .replace('href="/docs/"', 'href="docs/"')
     .replace('src="/app.js"', 'src="app.js"');
   writeFileSync(resolve(outDir, "index.html"), index, "utf8");
-  copyFileSync(resolve(compiledPlaygroundDir, "app.js"), resolve(outDir, "app.js"));
-  copyFileSync(resolve(compiledPlaygroundDir, "app.js.map"), resolve(outDir, "app.js.map"));
-  copyFileSync(
-    resolve(compiledPlaygroundDir, "current-source.js"),
-    resolve(outDir, "current-source.js"),
-  );
-  copyFileSync(
-    resolve(compiledPlaygroundDir, "current-source.js.map"),
-    resolve(outDir, "current-source.js.map"),
-  );
-  copyFileSync(
-    resolve(compiledPlaygroundDir, "ffmpac-worker.js"),
-    resolve(outDir, "ffmpac-worker.js"),
-  );
-  copyFileSync(
-    resolve(compiledPlaygroundDir, "ffmpac-worker.js.map"),
-    resolve(outDir, "ffmpac-worker.js.map"),
-  );
+  for (const entry of ["app", "command", "current-source", "ffmpac-worker"]) {
+    for (const extension of [".js", ".js.map"]) {
+      const file = entry + extension;
+      copyFileSync(resolve(compiledPlaygroundDir, file), resolve(outDir, file));
+    }
+  }
   copyFileSync(resolve(playgroundDir, "styles.css"), resolve(outDir, "styles.css"));
 }
 

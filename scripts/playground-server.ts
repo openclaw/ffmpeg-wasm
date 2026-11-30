@@ -14,6 +14,7 @@ import { basename, extname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { runFfmpeg, runFfprobe } from "../src/index.js";
+import { buildCommand, outputs, type Operation } from "../playground/command.js";
 import { generateSampleVideo } from "./sample-video.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -25,16 +26,6 @@ const port = parsePort(process.env.FFMPEG_WASM_PLAYGROUND_PORT ?? process.env.PO
 const maxUploadBytes = 2 * 1024 * 1024 * 1024;
 const requestToken = randomBytes(24).toString("base64url");
 let sampleGeneration: Promise<void> | undefined;
-
-const operations = [
-  "clip-mp4",
-  "video-mp4",
-  "poster-png",
-  "audio-mp3",
-  "audio-wav",
-  "hash-raw",
-] as const;
-type Operation = (typeof operations)[number];
 
 interface OutputPlan {
   args: string[];
@@ -68,24 +59,20 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     response.end();
     return;
   }
-  if (request.method === "GET" && url.pathname === "/app.js") {
-    await sendStatic(response, "app.js", "text/javascript; charset=utf-8");
-    return;
-  }
-  if (request.method === "GET" && url.pathname === "/app.js.map") {
-    await sendStatic(response, "app.js.map", "application/json; charset=utf-8");
-    return;
-  }
-  if (request.method === "GET" && url.pathname === "/current-source.js") {
-    await sendStatic(response, "current-source.js", "text/javascript; charset=utf-8");
-    return;
-  }
-  if (request.method === "GET" && url.pathname === "/current-source.js.map") {
-    await sendStatic(response, "current-source.js.map", "application/json; charset=utf-8");
+  if (
+    request.method === "GET" &&
+    /^\/(?:app|command|current-source)\.js(?:\.map)?$/u.test(url.pathname)
+  ) {
+    const contentType = url.pathname.endsWith(".map") ? "application/json" : "text/javascript";
+    await sendFile(response, resolve(compiledPlaygroundDir, url.pathname.slice(1)), {
+      "Content-Type": `${contentType}; charset=utf-8`,
+    });
     return;
   }
   if (request.method === "GET" && url.pathname === "/styles.css") {
-    await sendStatic(response, "styles.css", "text/css; charset=utf-8");
+    await sendFile(response, resolve(playgroundDir, "styles.css"), {
+      "Content-Type": "text/css; charset=utf-8",
+    });
     return;
   }
   if (request.method === "GET" && url.pathname === "/api/sample") {
@@ -151,212 +138,25 @@ function buildOutputPlan(
   jobDir: string,
   params: URLSearchParams,
 ): OutputPlan {
-  switch (operation) {
-    case "clip-mp4": {
-      return buildClipPlan(inputPath, jobDir, params);
-    }
-    case "video-mp4": {
-      return buildVideoPlan(inputPath, jobDir, params);
-    }
-    case "poster-png": {
-      return buildPosterPlan(inputPath, jobDir, params);
-    }
-    case "audio-mp3": {
-      return buildMp3Plan(inputPath, jobDir, params);
-    }
-    case "audio-wav": {
-      return buildWavPlan(inputPath, jobDir, params);
-    }
-    case "hash-raw": {
-      return buildHashPlan(inputPath, jobDir, params);
-    }
-    default: {
-      throw new Error("Unsupported operation");
-    }
-  }
-}
-
-function buildClipPlan(inputPath: string, jobDir: string, params: URLSearchParams): OutputPlan {
-  const outputPath = join(jobDir, "clip.mp4");
-  const start = numberParam(params, "start", 0, 0, 86_400);
-  const duration = numberParam(params, "duration", 5, 0.2, 86_400);
-  return {
-    args: [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-ss",
-      formatSeconds(start),
-      "-i",
-      inputPath,
-      "-t",
-      formatSeconds(duration),
-      "-map",
-      "0:v:0",
-      "-map",
-      "0:a?",
-      "-c",
-      "copy",
-      "-movflags",
-      "+faststart",
-      outputPath,
-    ],
-    fileName: "clip.mp4",
-    mimeType: "video/mp4",
-    outputPath,
-  };
-}
-
-function buildVideoPlan(inputPath: string, jobDir: string, params: URLSearchParams): OutputPlan {
-  const outputPath = join(jobDir, "smaller.mp4");
-  const start = numberParam(params, "start", 0, 0, 86_400);
-  const duration = numberParam(params, "duration", 5, 0.2, 86_400);
-  const width = integerParam(params, "width", 1280, 128, 3840);
-  const quality = choiceParam(params, "quality", ["small", "balanced", "high"], "balanced");
-  return {
-    args: [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-ss",
-      formatSeconds(start),
-      "-i",
-      inputPath,
-      "-t",
-      formatSeconds(duration),
-      "-vf",
-      `scale=${width}:-2,format=yuv420p`,
-      "-c:v",
-      "mpeg4",
-      "-q:v",
-      videoQuality(quality),
-      "-an",
-      "-movflags",
-      "+faststart",
-      outputPath,
-    ],
-    fileName: "smaller.mp4",
-    mimeType: "video/mp4",
-    outputPath,
-  };
-}
-
-function buildPosterPlan(inputPath: string, jobDir: string, params: URLSearchParams): OutputPlan {
-  const outputPath = join(jobDir, "poster.png");
-  const frameTime = numberParam(params, "frameTime", 1, 0, 86_400);
-  const width = integerParam(params, "width", 1280, 128, 3840);
-  return {
-    args: [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-ss",
-      formatSeconds(frameTime),
-      "-i",
-      inputPath,
-      "-frames:v",
-      "1",
-      "-vf",
-      `scale=${width}:-2`,
-      "-update",
-      "1",
-      outputPath,
-    ],
-    fileName: "poster.png",
-    mimeType: "image/png",
-    outputPath,
-  };
-}
-
-function buildMp3Plan(inputPath: string, jobDir: string, params: URLSearchParams): OutputPlan {
-  const outputPath = join(jobDir, "audio.mp3");
-  const bitrate = choiceParam(params, "audioBitrate", ["48k", "96k", "128k", "192k"], "128k");
-  const sampleRate = choiceParam(
-    params,
-    "sampleRate",
-    ["16000", "24000", "44100", "48000"],
-    "44100",
-  );
-  const channels = choiceParam(params, "channels", ["1", "2"], "2");
-  return {
-    args: [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      inputPath,
-      "-vn",
-      "-ac",
-      channels,
-      "-ar",
-      sampleRate,
-      "-b:a",
-      bitrate,
-      outputPath,
-    ],
-    fileName: "audio.mp3",
-    mimeType: "audio/mpeg",
-    outputPath,
-  };
-}
-
-function buildWavPlan(inputPath: string, jobDir: string, params: URLSearchParams): OutputPlan {
-  const outputPath = join(jobDir, "audio.wav");
-  const sampleRate = choiceParam(
-    params,
-    "sampleRate",
-    ["16000", "24000", "44100", "48000"],
-    "16000",
-  );
-  const channels = choiceParam(params, "channels", ["1", "2"], "1");
-  return {
-    args: [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      inputPath,
-      "-vn",
-      "-ac",
-      channels,
-      "-ar",
-      sampleRate,
-      "-sample_fmt",
-      "s16",
-      outputPath,
-    ],
-    fileName: "audio.wav",
-    mimeType: "audio/wav",
-    outputPath,
-  };
-}
-
-function buildHashPlan(inputPath: string, jobDir: string, params: URLSearchParams): OutputPlan {
-  const outputPath = join(jobDir, "frame-gray.raw");
-  const frameTime = numberParam(params, "frameTime", 1, 0, 86_400);
-  return {
-    args: [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-ss",
-      formatSeconds(frameTime),
-      "-i",
-      inputPath,
-      "-frames:v",
-      "1",
-      "-vf",
-      "scale=32:32,format=gray",
-      "-f",
-      "rawvideo",
-      "-pix_fmt",
-      "gray",
-      outputPath,
-    ],
-    fileName: "frame-gray.raw",
-    mimeType: "application/octet-stream",
-    outputPath,
-  };
+  const { fileName, mimeType } = outputs[operation];
+  const outputPath = join(jobDir, fileName);
+  const wav = operation === "audio-wav";
+  const args = buildCommand(operation, inputPath, outputPath, {
+    start: formatSeconds(numberParam(params, "start", 0, 0, 86_400)),
+    duration: formatSeconds(numberParam(params, "duration", 5, 0.2, 86_400)),
+    frameTime: formatSeconds(numberParam(params, "frameTime", 1, 0, 86_400)),
+    width: String(integerParam(params, "width", 1280, 128, 3840)),
+    quality: choiceParam(params, "quality", ["small", "balanced", "high"], "balanced"),
+    audioBitrate: choiceParam(params, "audioBitrate", ["48k", "96k", "128k", "192k"], "128k"),
+    sampleRate: choiceParam(
+      params,
+      "sampleRate",
+      ["16000", "24000", "44100", "48000"],
+      wav ? "16000" : "44100",
+    ),
+    channels: choiceParam(params, "channels", ["1", "2"], wav ? "1" : "2"),
+  });
+  return { args, fileName, mimeType, outputPath };
 }
 
 async function withInputFile(
@@ -404,14 +204,6 @@ async function writeRequestBody(request: IncomingMessage, outputPath: string) {
     });
     request.pipe(output);
   });
-}
-
-async function sendStatic(response: ServerResponse, fileName: string, contentType: string) {
-  const directory =
-    fileName.startsWith("app.js") || fileName.startsWith("current-source.js")
-      ? compiledPlaygroundDir
-      : playgroundDir;
-  await sendFile(response, resolve(directory, fileName), { "Content-Type": contentType });
 }
 
 async function sendFile(
@@ -530,15 +322,12 @@ async function ensureSampleVideo() {
   }
 }
 
+function isOperation(raw: string | null): raw is Operation {
+  return raw !== null && Object.hasOwn(outputs, raw);
+}
+
 function parseOperation(raw: string | null): Operation {
-  if (typeof raw === "string") {
-    for (const operation of operations) {
-      if (operation === raw) {
-        return operation;
-      }
-    }
-  }
-  return "clip-mp4";
+  return isOperation(raw) ? raw : "clip-mp4";
 }
 
 function inputExtension(request: IncomingMessage) {
@@ -587,16 +376,6 @@ function choiceParam<const T extends string>(
 ): T {
   const value = params.get(name);
   return choices.find((choice) => choice === value) ?? fallback;
-}
-
-function videoQuality(quality: string) {
-  if (quality === "high") {
-    return "2";
-  }
-  if (quality === "small") {
-    return "9";
-  }
-  return "5";
 }
 
 function formatSeconds(value: number) {
