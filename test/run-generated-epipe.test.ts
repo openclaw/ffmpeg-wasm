@@ -1,85 +1,37 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { once } from "node:events";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createMockDist } from "./mock-dist.js";
 
 const runner = fileURLToPath(new URL("../src/run-generated.js", import.meta.url));
 
-await test("run-generated does not crash when stdout is closed mid-print", async () => {
-  const result = await runGeneratedWithClosedPipe("stdout", mockModule("print", "line"));
-  assert.equal(
-    result.status,
-    0,
-    `expected runner to exit 0 after stdout closed, got ${String(result.status)}\n${result.stderr}`,
-  );
-  assert.doesNotMatch(result.stderr, /Unhandled 'error' event|write EPIPE/u);
-});
-
-await test("run-generated does not crash when stderr is closed mid-printErr", async () => {
-  const result = await runGeneratedWithClosedPipe("stderr", mockModule("printErr", "err"));
-  assert.equal(
-    result.status,
-    0,
-    `expected runner to exit 0 after stderr closed, got ${String(result.status)}\n${result.stderr}`,
-  );
-  assert.doesNotMatch(result.stderr, /Unhandled 'error' event|write EPIPE/u);
-});
-
-function mockModule(method: "print" | "printErr", prefix: string): string {
-  return `
-export default function createModule(options) {
-  return Promise.resolve().then(async () => {
-    options.${method}(${JSON.stringify(prefix)} + "-0");
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
-    for (let i = 1; i < 10; i++) {
-      options.${method}(${JSON.stringify(prefix)} + "-" + i);
-    }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
-    options.onExit(0);
-    return {};
+for (const [stream, method] of [
+  ["stdout", "print"],
+  ["stderr", "printErr"],
+] as const) {
+  // oxlint-disable-next-line no-await-in-loop -- Each test owns a runner and its output pipe.
+  await test(`run-generated preserves the module exit code when ${stream} is closed`, async (t) => {
+    const distDir = createMockDist(
+      t,
+      `export default async function(options) {
+      for await (const _ of process.stdin) {}
+      options.${method}("after the reader closed");
+      options.onExit(23);
+      return {};
+    }`,
+      ["ffmpeg"],
+    );
+    const child = spawn(process.execPath, [runner, "ffmpeg", distDir], { timeout: 10_000 });
+    const exited = once(child, "close");
+    const pipe = child[stream];
+    const closed = once(pipe, "close");
+    pipe.destroy();
+    await closed;
+    // EOF releases the fixture only after the read end has closed.
+    child.stdin.end();
+    await exited;
+    assert.equal(child.exitCode, 23);
   });
-}
-`;
-}
-
-async function runGeneratedWithClosedPipe(
-  closed: "stdout" | "stderr",
-  moduleSource: string,
-): Promise<{ status: number | null; stderr: string }> {
-  const distDir = mkdtempSync(join(tmpdir(), "ffmpeg-wasm-epipe-"));
-  try {
-    writeFileSync(join(distDir, "ffmpeg.js"), moduleSource);
-    const child = spawn(process.execPath, [runner, "ffmpeg", distDir], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const closedStream = closed === "stdout" ? child.stdout : child.stderr;
-    closedStream.once("data", () => {
-      closedStream.destroy();
-    });
-    const stderrChunks: Buffer[] = [];
-    if (closed !== "stderr") {
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderrChunks.push(chunk);
-      });
-    }
-    const status = await new Promise<number | null>((resolve, reject) => {
-      child.once("error", reject);
-      child.once("close", (code) => {
-        resolve(code);
-      });
-    });
-    return {
-      status,
-      stderr: Buffer.concat(stderrChunks).toString("utf8"),
-    };
-  } finally {
-    rmSync(distDir, { recursive: true, force: true });
-  }
 }
