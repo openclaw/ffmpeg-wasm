@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Update the local Pages toolchain to Wrangler 4.153.0, which brings in patched sharp and Undici versions while retaining the workerd TLS distrust policy.
 - Update the development cleanup command to rimraf 6.1.4, which uses patched versions of glob and minimatch.
 - Pin the shared source-release workflow to a reviewed commit with complete release listing and exact-byte draft retry checks.
 - Batch main CodeQL analysis weekly while preserving PR and manual scans.
