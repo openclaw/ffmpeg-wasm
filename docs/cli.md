@@ -45,7 +45,7 @@ node lib/src/cli.js \
   -i input.mp4 \
   -t 5 \
   -map 0:v:0 \
-  -map 0:a? \
+  -map "0:a?" \
   -c copy \
   -movflags +faststart \
   clip.mp4
