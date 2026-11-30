@@ -55,40 +55,10 @@ try {
   await step("ffprobe explicit distDir", () => okProbe(inputPath, join(root, "dist")));
   await step("exec ffprobe version", () => okExecFfprobeVersion());
   await step("wav transcode", () =>
-    okFfmpeg([
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      inputPath,
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-sample_fmt",
-      "s16",
-      wavPath,
-    ]),
+    okFfmpeg(monoAudioArgs(inputPath, wavPath, "-sample_fmt", "s16")),
   );
   await step("API and CLI large ffprobe JSON", () => okLargeProbeOutput(wavPath));
-  await step("mp3 transcode", () =>
-    okFfmpeg([
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      inputPath,
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-b:a",
-      "64k",
-      mp3Path,
-    ]),
-  );
+  await step("mp3 transcode", () => okFfmpeg(monoAudioArgs(inputPath, mp3Path, "-b:a", "64k")));
   await step("mp4 stream-copy clip", () => okMp4Clip(inputPath, clipPath));
   await step("mp4 resize transcode", () => okMp4Resize(inputPath, resizedPath));
   await step("relative cwd output", () =>
@@ -156,47 +126,12 @@ try {
   await step("raw gray CLI stdout pipe", () => {
     okRawCliStdout(inputPath, rawPath);
   });
+  const segmentArgs = ["-f", "segment", "-segment_time", "1", "-reset_timestamps", "1"];
   await step("wav segment", () =>
-    okFfmpeg([
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      inputPath,
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-f",
-      "segment",
-      "-segment_time",
-      "1",
-      "-reset_timestamps",
-      "1",
-      segmentPattern,
-    ]),
+    okFfmpeg(monoAudioArgs(inputPath, segmentPattern, ...segmentArgs)),
   );
   await step("mp3 segment", () =>
-    okFfmpeg([
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      inputPath,
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-f",
-      "segment",
-      "-segment_time",
-      "1",
-      "-reset_timestamps",
-      "1",
-      mp3SegmentPattern,
-    ]),
+    okFfmpeg(monoAudioArgs(inputPath, mp3SegmentPattern, ...segmentArgs)),
   );
 
   assertFile(wavPath, 1024, "wav transcode");
@@ -256,19 +191,20 @@ interface ProbeJson {
   format: ProbeFormat | null;
 }
 
+function durationProbeArgs(input: string): string[] {
+  return [
+    "-v",
+    "error",
+    "-show_entries",
+    "format=duration",
+    "-of",
+    "default=noprint_wrappers=1:nokey=1",
+    input,
+  ];
+}
+
 async function okProbe(input: string, distDir?: string) {
-  const result = await runFfprobe(
-    [
-      "-v",
-      "error",
-      "-show_entries",
-      "format=duration",
-      "-of",
-      "default=noprint_wrappers=1:nokey=1",
-      input,
-    ],
-    { distDir, timeoutMs: 30_000 },
-  );
+  const result = await runFfprobe(durationProbeArgs(input), { distDir, timeoutMs: 30_000 });
   if (result.exitCode !== 0) {
     fail("ffprobe", result);
   }
@@ -533,16 +469,7 @@ function okCliWavStdin(wav: string) {
 function okCliProbe(input: string) {
   const result = spawnSync(
     process.execPath,
-    [
-      resolve(root, "lib/src/ffprobe-cli.js"),
-      "-v",
-      "error",
-      "-show_entries",
-      "format=duration",
-      "-of",
-      "default=noprint_wrappers=1:nokey=1",
-      input,
-    ],
+    [resolve(root, "lib/src/ffprobe-cli.js"), ...durationProbeArgs(input)],
     { encoding: "utf8" },
   );
   if (result.status !== 0) {
@@ -579,25 +506,25 @@ function okCliMp4Resize(input: string, output: string) {
   );
 }
 
+function monoAudioArgs(input: string, output: string, ...outputArgs: string[]): string[] {
+  return [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-i",
+    input,
+    "-vn",
+    "-ac",
+    "1",
+    "-ar",
+    "16000",
+    ...outputArgs,
+    output,
+  ];
+}
+
 function okCliMp3(input: string, output: string) {
-  okCliFfmpeg(
-    [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      input,
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-b:a",
-      "64k",
-      output,
-    ],
-    "mp3 transcode",
-  );
+  okCliFfmpeg(monoAudioArgs(input, output, "-b:a", "64k"), "mp3 transcode");
 }
 
 function okCliFfmpeg(args: string[], label: string) {
