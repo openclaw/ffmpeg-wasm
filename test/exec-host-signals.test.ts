@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
+import { createMockDist } from "./mock-dist.js";
 import { forwardCliProcessSignals } from "../src/cli-host-signals.js";
 import { execFfmpeg, execFfprobe } from "../src/index.js";
 
 const forwardedSignals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 
-await test("execFfmpeg does not install host signal listeners", async () => {
-  await assertNoHostSignalListeners("ffmpeg", (distDir) =>
+await test("execFfmpeg does not install host signal listeners", async (t) => {
+  await assertNoHostSignalListeners(t, "ffmpeg", (distDir) =>
     execFfmpeg([], { distDir, stdinMode: "ignore" }),
   );
 });
 
-await test("execFfprobe does not install host signal listeners", async () => {
-  await assertNoHostSignalListeners("ffprobe", (distDir) =>
+await test("execFfprobe does not install host signal listeners", async (t) => {
+  await assertNoHostSignalListeners(t, "ffprobe", (distDir) =>
     execFfprobe([], { distDir, stdinMode: "ignore" }),
   );
 });
@@ -70,10 +68,11 @@ await test("CLI signal helper cleanup cancels a pending host exit", async () => 
 });
 
 async function assertNoHostSignalListeners(
+  t: TestContext,
   tool: "ffmpeg" | "ffprobe",
   start: (distDir: string) => Promise<number>,
 ): Promise<void> {
-  const distDir = writeMockDist(tool, immediateExitModule());
+  const distDir = createMockDist(t, immediateExitModule(), [tool]);
   const before = Object.fromEntries(
     forwardedSignals.map((signal) => [signal, process.listenerCount(signal)]),
   );
@@ -89,15 +88,7 @@ async function assertNoHostSignalListeners(
     assert.equal(await running, 0);
   } finally {
     await running.catch(() => {});
-    rmSync(distDir, { recursive: true, force: true });
   }
-}
-
-function writeMockDist(tool: string, moduleSource: string): string {
-  const distDir = mkdtempSync(join(tmpdir(), "ffmpeg-wasm-signals-"));
-  writeFileSync(join(distDir, `${tool}.js`), moduleSource);
-  writeFileSync(join(distDir, `${tool}_g.wasm`), "");
-  return distDir;
 }
 
 function immediateExitModule(): string {
