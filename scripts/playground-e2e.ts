@@ -186,6 +186,20 @@ try {
         cdp,
         "!document.querySelector('.video-quality-field')?.classList.contains('hidden') && document.querySelector('[data-testid=command-preview]')?.value.includes('scale=1280:-2,format=yuv420p') && document.querySelector('[data-testid=command-preview]')?.value.includes('-c:v mpeg4')",
       );
+      if (staticMode) {
+        await runtimeEvaluate(
+          cdp,
+          `(() => {
+          const value = document.querySelector("#progressValue");
+          new MutationObserver((changes, observer) => {
+            if (changes.some(change => [...change.addedNodes].some(node => node.textContent === "100%"))) {
+              value.dataset.reachedFullProgress = "true";
+              observer.disconnect();
+            }
+          }).observe(value, { childList: true });
+        })()`,
+        );
+      }
       const videoUrl = await renderPreview(cdp, "video", "smaller.mp4");
       const video = await runtimeEvaluate(
         cdp,
@@ -198,8 +212,11 @@ try {
         throw new Error("The video preview does not contain an MP4 file");
       }
       if (staticMode) {
-        const progress = await runtimeEvaluate(cdp, "globalThis.__lastProgress?.value");
-        if (progress.result?.value !== "100%") {
+        const progress = await runtimeEvaluate(
+          cdp,
+          "document.querySelector('#progressValue')?.dataset.reachedFullProgress",
+        );
+        if (progress.result?.value !== "true") {
           throw new Error("Static render did not reach 100%");
         }
       }
