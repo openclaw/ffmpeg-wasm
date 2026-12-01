@@ -51,7 +51,15 @@ try {
     }),
   );
 
-  await step("ffprobe json streams", () => okProbeJson(inputPath));
+  await step("ffprobe json streams", () =>
+    okProbeMedia(inputPath, {
+      audioCodec: "mp3",
+      durationSeconds: 2,
+      height: 90,
+      videoCodec: "mpeg4",
+      width: 160,
+    }),
+  );
   await step("ffprobe explicit distDir", () => okProbe(inputPath, join(root, "dist")));
   await step("exec ffprobe version", () => okExecFfprobeVersion());
   await step("wav transcode", () =>
@@ -134,13 +142,8 @@ try {
     okFfmpeg(monoAudioArgs(inputPath, mp3SegmentPattern, ...segmentArgs)),
   );
 
-  assertFile(wavPath, 1024, "wav transcode");
-  assertFile(mp3Path, 1024, "mp3 transcode");
-  assertFile(clipPath, 1024, "mp4 stream-copy clip");
-  assertFile(resizedPath, 1024, "mp4 resize transcode");
   assertFile(join(relativeCwdPath, relativeWavName), 1024, "relative cwd transcode");
   assertFile(pngPath, 1024, "png frame");
-  assertFile(rawPath, 1024, "raw hash frame");
   await step("wav and mp3 segment output", async () => {
     await okProbeMedia(join(work, "part-000.wav"), { audioCodec: "pcm_s16le" });
     await okProbeMedia(join(work, "part-001.wav"), { audioCodec: "pcm_s16le" });
@@ -149,12 +152,6 @@ try {
   });
 
   await step("output codec assertions", async () => {
-    await okProbeMedia(inputPath, {
-      audioCodec: "mp3",
-      height: 90,
-      videoCodec: "mpeg4",
-      width: 160,
-    });
     await okProbeMedia(wavPath, { audioCodec: "pcm_s16le" });
     await okProbeMedia(mp3Path, { audioCodec: "mp3" });
     await okProbeMedia(resizedPath, { height: 46, videoCodec: "mpeg4", width: 80 });
@@ -211,32 +208,6 @@ async function okProbe(input: string, distDir?: string) {
   const duration = Number(result.stdoutText.trim());
   if (!Number.isFinite(duration) || duration <= 0) {
     throw new Error(`bad duration: ${result.stdoutText}`);
-  }
-}
-
-async function okProbeJson(input: string) {
-  const result = await runFfprobe(
-    ["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", input],
-    { timeoutMs: 30_000 },
-  );
-  if (result.exitCode !== 0) {
-    fail("ffprobe json", result);
-  }
-  const parsed = parseProbeJson(result.stdoutText);
-  const video = parsed.streams.find((stream) => stream.codec_type === "video");
-  const audio = parsed.streams.find((stream) => stream.codec_type === "audio");
-  if (!video) {
-    throw new Error("ffprobe json missing video stream");
-  }
-  if (!audio) {
-    throw new Error("ffprobe json missing audio stream");
-  }
-  const duration = Number(parsed.format?.duration);
-  if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error(`ffprobe json bad duration: ${String(parsed.format?.duration)}`);
-  }
-  if (video.width !== 160 || video.height !== 90) {
-    throw new Error(`ffprobe json bad video size: ${String(video.width)}x${String(video.height)}`);
   }
 }
 
@@ -318,7 +289,7 @@ async function okMp4Clip(input: string, output: string) {
     "+faststart",
     output,
   ]);
-  await okProbe(output);
+  await okProbeMedia(output, { audioCodec: "mp3", durationSeconds: 1, videoCodec: "mpeg4" });
 }
 
 async function okMp4Resize(input: string, output: string) {
@@ -347,6 +318,7 @@ async function okMp4Resize(input: string, output: string) {
 
 interface ExpectedMedia {
   audioCodec?: string;
+  durationSeconds?: number;
   height?: number;
   videoCodec?: string;
   width?: number;
@@ -354,21 +326,26 @@ interface ExpectedMedia {
 
 async function okProbeMedia(input: string, expected: ExpectedMedia) {
   const result = await runFfprobe(
-    [
-      "-v",
-      "quiet",
-      "-print_format",
-      "json",
-      "-show_entries",
-      "stream=codec_name,codec_type,width,height",
-      input,
-    ],
+    ["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", input],
     { timeoutMs: 30_000 },
   );
   if (result.exitCode !== 0) {
     fail(`ffprobe media ${input}`, result);
   }
   const parsed = parseProbeJson(result.stdoutText);
+  if (expected.durationSeconds !== undefined) {
+    const duration = Number(parsed.format?.duration);
+    // The sample runs at 10 fps. Allow one frame for packet and container rounding.
+    if (
+      !Number.isFinite(duration) ||
+      duration < expected.durationSeconds - 0.1 ||
+      duration > expected.durationSeconds + 0.1
+    ) {
+      throw new Error(
+        `expected ${expected.durationSeconds}s for ${input}, got ${String(parsed.format?.duration)}`,
+      );
+    }
+  }
   const video = parsed.streams.find((stream) => stream.codec_type === "video");
   const audio = parsed.streams.find((stream) => stream.codec_type === "audio");
   if (expected.videoCodec !== undefined && video?.codec_name !== expected.videoCodec) {
