@@ -47,11 +47,6 @@ interface RenderOutput {
   url?: string;
 }
 
-interface LastProgressState {
-  detail: string;
-  value: string;
-}
-
 interface WorkbenchState {
   commandEdited: boolean;
   file: File | null;
@@ -79,7 +74,6 @@ interface BrowserSaveOptions {
 }
 
 type BrowserGlobal = typeof globalThis & {
-  __lastProgress?: LastProgressState;
   showSaveFilePicker?: (options: BrowserSaveOptions) => Promise<BrowserFileHandle>;
 };
 
@@ -997,16 +991,12 @@ function showProgress(detail: string, ratio: number | null) {
     elements.progressPanel.classList.add("indeterminate");
     elements.progressBar.style.width = "42%";
     elements.progressValue.textContent = "Working";
-    // oxlint-disable-next-line no-underscore-dangle -- Stable browser E2E test hook.
-    browserGlobal.__lastProgress = { detail, value: "Working" };
     return;
   }
   const percent = Math.round(Math.min(Math.max(ratio, 0), 1) * 100);
   elements.progressPanel.classList.remove("indeterminate");
   elements.progressBar.style.width = `${percent}%`;
   elements.progressValue.textContent = `${percent}%`;
-  // oxlint-disable-next-line no-underscore-dangle -- Stable browser E2E test hook.
-  browserGlobal.__lastProgress = { detail, value: `${percent}%` };
 }
 
 function hideProgress() {
