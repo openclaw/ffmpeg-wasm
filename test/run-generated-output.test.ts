@@ -12,7 +12,7 @@ for (const run of [runFfmpeg, runFfprobe]) {
       `export default async function(options) {
           const line = "x".repeat(${line.length});
           options.print(line);
-          options.printErr(line);
+          options.printErr(line.toUpperCase());
           options.onExit(7);
           return {};
         }`,
@@ -22,7 +22,7 @@ for (const run of [runFfmpeg, runFfprobe]) {
     assert.equal(result.stdout.length, line.length + 1, "stdout was truncated");
     assert.equal(result.stderr.length, line.length + 1, "stderr was truncated");
     assert.equal(result.stdoutText, `${line}\n`);
-    assert.equal(result.stderrText, `${line}\n`);
+    assert.equal(result.stderrText, `${line.toUpperCase()}\n`);
   });
 }
 
@@ -34,7 +34,7 @@ await test("runner preserves large NODERAWFS-style descriptor writes", async (t)
     export default async function(options) {
       const bytes = Buffer.alloc(${bytes.length}, 165);
       writeSync(1, bytes);
-      writeSync(2, bytes);
+      writeSync(2, bytes.fill(90));
       options.onExit(0);
       return {};
     }`,
@@ -42,10 +42,8 @@ await test("runner preserves large NODERAWFS-style descriptor writes", async (t)
   );
   const result = await runFfmpeg([], { distDir, timeoutMs: 5000 });
   assert.equal(result.exitCode, 0);
-  assert.equal(result.stdout.length, bytes.length, "raw stdout was truncated");
-  assert.equal(result.stderr.length, bytes.length, "raw stderr was truncated");
-  assert.deepEqual(result.stdout, bytes);
-  assert.deepEqual(result.stderr, bytes);
+  assert.ok(result.stdout.equals(bytes), "raw stdout bytes changed");
+  assert.ok(result.stderr.equals(Buffer.alloc(bytes.length, 90)), "raw stderr bytes changed");
 });
 
 await test("runner preserves diagnostics when the module fails", async (t) => {
