@@ -540,19 +540,13 @@ function setOutputViewer(blob: Blob, url: string) {
 }
 
 function mediaElement(type: string, url: string, label: string): HTMLElement {
-  if (type.startsWith("video/")) {
-    const video = document.createElement("video");
-    video.controls = true;
-    video.src = url;
-    video.title = label;
-    return video;
-  }
-  if (type.startsWith("audio/")) {
-    const audio = document.createElement("audio");
-    audio.controls = true;
-    audio.src = url;
-    audio.title = label;
-    return audio;
+  const isVideo = type.startsWith("video/");
+  if (isVideo || type.startsWith("audio/")) {
+    const media = document.createElement(isVideo ? "video" : "audio");
+    media.controls = true;
+    media.src = url;
+    media.title = label;
+    return media;
   }
   if (type.startsWith("image/")) {
     const image = document.createElement("img");
