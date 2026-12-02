@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { rejects } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -76,10 +77,22 @@ try {
   );
   await step("API wav stdin pipe", () => okWavStdin(wavPath));
   await step("exec wav stdin pipe", () => okExecWavStdin(wavPath));
-  await step("API missing dist rejects", () => okMissingDistRejects());
-  await step("API invalid args rejects", () => {
-    okInvalidArgsRejects();
-  });
+  await step("API missing dist rejects", () =>
+    rejects(
+      runFfmpeg(["-version"], { distDir: missingDist, timeoutMs: 30_000 }),
+      (error) =>
+        error instanceof Error &&
+        error.message.includes("Missing ffmpeg wasm assets") &&
+        error.message.includes(missingDist),
+    ),
+  );
+  await step("API invalid args rejects", () =>
+    rejects(
+      // @ts-expect-error JavaScript callers can pass a non-array argument.
+      runFfmpeg("not-an-array"),
+      (error) => error instanceof TypeError && error.message.includes("args must be an array"),
+    ),
+  );
   await step("CLI wav stdin pipe", () => {
     okCliWavStdin(wavPath);
   });
@@ -378,45 +391,6 @@ async function okRelativeCwdOutput(input: string, cwd: string, output: string) {
   );
   if (result.exitCode !== 0) {
     fail("ffmpeg relative cwd", result);
-  }
-}
-
-async function okMissingDistRejects() {
-  try {
-    await runFfmpeg(["-version"], { distDir: missingDist, timeoutMs: 30_000 });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes("Missing ffmpeg wasm assets") &&
-      error.message.includes(missingDist)
-    ) {
-      return;
-    }
-    throw error;
-  }
-  throw new Error("missing distDir did not reject");
-}
-
-function okInvalidArgsRejects() {
-  const source = `
-import { runFfmpeg } from ${JSON.stringify(resolve(root, "lib/src/index.js"))};
-try {
-  await runFfmpeg("not-an-array");
-  console.error("invalid args did not reject");
-  process.exit(1);
-} catch (error) {
-  if (error instanceof TypeError && error.message.includes("args must be an array")) {
-    process.exit(0);
-  }
-  console.error(error);
-  process.exit(1);
-}
-`;
-  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", source], {
-    encoding: "utf8",
-  });
-  if (result.status !== 0) {
-    throw new Error(`invalid args check failed: ${spawnOutput(result)}`);
   }
 }
 
