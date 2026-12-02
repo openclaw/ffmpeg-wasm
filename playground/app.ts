@@ -728,50 +728,21 @@ async function runBrowserTool(
   },
 ): Promise<BrowserToolResult> {
   const inputBuffer = await options.source.arrayBuffer();
-  const worker = new Worker(new URL("ffmpac-worker.js", import.meta.url), { type: "module" });
   const id = crypto.getRandomValues(new Uint32Array(1))[0];
+  const worker = new Worker(new URL("ffmpac-worker.js", import.meta.url), { type: "module" });
+  let idleTimeout: ReturnType<typeof setTimeout> | undefined;
+  let absoluteTimeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await new Promise<BrowserToolResult>((resolvePromise, reject) => {
-      const timeouts: {
-        absolute?: ReturnType<typeof setTimeout>;
-        idle?: ReturnType<typeof setTimeout>;
-      } = {};
-      let settled = false;
-      const clearToolTimeouts = () => {
-        if (timeouts.idle !== undefined) {
-          clearTimeout(timeouts.idle);
-        }
-        if (timeouts.absolute !== undefined) {
-          clearTimeout(timeouts.absolute);
-        }
-      };
-      const rejectOnce = (error: Error) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        clearToolTimeouts();
-        reject(error);
-      };
-      const resolveOnce = (result: BrowserToolResult) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        clearToolTimeouts();
-        resolvePromise(result);
-      };
       const refreshIdleTimeout = () => {
-        if (timeouts.idle !== undefined) {
-          clearTimeout(timeouts.idle);
-        }
-        timeouts.idle = setTimeout(() => {
-          rejectOnce(new Error("Timed out waiting for browser ffmpac progress"));
+        clearTimeout(idleTimeout);
+        idleTimeout = setTimeout(() => {
+          reject(new Error("Timed out waiting for browser ffmpac progress"));
         }, BROWSER_TOOL_IDLE_TIMEOUT_MS);
       };
       refreshIdleTimeout();
-      timeouts.absolute = setTimeout(() => {
-        rejectOnce(new Error("Timed out running browser ffmpac"));
+      absoluteTimeout = setTimeout(() => {
+        reject(new Error("Timed out running browser ffmpac"));
       }, BROWSER_TOOL_ABSOLUTE_TIMEOUT_MS);
       worker.addEventListener("message", (event: MessageEvent<BrowserWorkerResponse>) => {
         const response = event.data;
@@ -784,7 +755,7 @@ async function runBrowserTool(
           return;
         }
         if (!response.ok) {
-          rejectOnce(
+          reject(
             new Error(
               response.stderrText !== undefined && response.stderrText.length > 0
                 ? response.stderrText
@@ -793,7 +764,7 @@ async function runBrowserTool(
           );
           return;
         }
-        resolveOnce({
+        resolvePromise({
           exitCode: response.exitCode,
           outputFile: response.outputFile,
           stderrText: response.stderrText,
@@ -801,7 +772,7 @@ async function runBrowserTool(
         });
       });
       worker.addEventListener("error", (event) => {
-        rejectOnce(new Error(event.message));
+        reject(new Error(event.message));
       });
       worker.postMessage(
         {
@@ -816,6 +787,8 @@ async function runBrowserTool(
       );
     });
   } finally {
+    clearTimeout(idleTimeout);
+    clearTimeout(absoluteTimeout);
     worker.terminate();
   }
 }
