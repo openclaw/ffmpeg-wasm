@@ -42,6 +42,9 @@ Loading new media discards the previous rendered output and releases its browser
 - WAV extract.
 - 32 x 32 grayscale raw frame.
 
+For the built-in sample and other VP8 video, choose Smaller video to create an MP4.
+The bundled MP4 muxer cannot copy VP8 video, so the playground disables Lossless clip for these sources.
+
 `MP3 extract` is a normal ffmpac render path using the bundled LAME encoder.
 
 `Smaller MP4 video` downscales with FFmpeg's built-in MPEG-4 encoder compiled to wasm. The quality menu maps to `-q:v`, where Small uses a higher quantizer and High uses a lower quantizer.

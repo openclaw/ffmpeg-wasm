@@ -54,6 +54,7 @@ interface WorkbenchState {
   lastOutput: RenderOutput | null;
   operation: Operation;
   probe: ProbeResult | null;
+  rendering: boolean;
 }
 
 interface BrowserFileHandle {
@@ -134,6 +135,7 @@ const state: WorkbenchState = {
   lastOutput: null,
   operation: "clip-mp4",
   probe: null,
+  rendering: false,
 };
 
 const playgroundToken =
@@ -271,7 +273,21 @@ function configureBackendAvailability() {
   setStatus("Browser ffmpac", "idle");
 }
 
+function cannotCopyVideoToMp4(operation: Operation) {
+  return (
+    operation === "clip-mp4" &&
+    state.probe?.streams?.find((stream) => stream.codec_type === "video")?.codec_name === "vp8"
+  );
+}
+
+function updateRenderButtons() {
+  const disabled = state.rendering || cannotCopyVideoToMp4(state.operation);
+  elements.renderButton.disabled = disabled;
+  elements.renderSaveButton.disabled = disabled;
+}
+
 function renderPresets() {
+  updateRenderButtons();
   elements.presetList.replaceChildren(
     ...presets.map((preset) => {
       const button = document.createElement("button");
@@ -280,11 +296,12 @@ function renderPresets() {
       button.dataset.testid = `preset-${preset.id}`;
       button.dataset.tone = preset.tone;
       button.type = "button";
+      button.disabled = cannotCopyVideoToMp4(preset.id);
       button.innerHTML = `
         <span class="preset-mark" aria-hidden="true"></span>
         <span>
           <span class="preset-name">${preset.name}</span>
-          <span class="preset-detail">${preset.detail}</span>
+          <span class="preset-detail">${button.disabled ? "VP8 cannot be copied to MP4" : preset.detail}</span>
         </span>
         <span class="preset-ext">${preset.extension}</span>
       `;
@@ -334,6 +351,7 @@ async function setSourceFile(file: File) {
   pendingSample?.abort();
   state.file = file;
   state.probe = null;
+  renderPresets();
   if (state.lastOutput?.url !== undefined) {
     URL.revokeObjectURL(state.lastOutput.url);
   }
@@ -358,6 +376,7 @@ async function setSourceFile(file: File) {
       return;
     }
     state.probe = probed;
+    renderPresets();
     updateSourceMetrics(file, probed);
     setStatus("Ready", "idle");
   } catch (error) {
@@ -420,14 +439,14 @@ async function renderOutput(saveAfterRender: boolean) {
     }
   }
 
-  if (!isCurrentSource(source, state.file)) {
+  if (!isCurrentSource(source, state.file) || elements.renderButton.disabled) {
     return;
   }
 
   setStatus("Rendering", "busy");
   showProgress("Preparing ffmpac", null);
-  elements.renderButton.disabled = true;
-  elements.renderSaveButton.disabled = true;
+  state.rendering = true;
+  updateRenderButtons();
   try {
     const rendered = await renderWithBackend();
     if (!isCurrentSource(source, state.file)) {
@@ -452,8 +471,8 @@ async function renderOutput(saveAfterRender: boolean) {
     setStatus(errorMessage(error), "error");
   } finally {
     hideProgress();
-    elements.renderButton.disabled = false;
-    elements.renderSaveButton.disabled = false;
+    state.rendering = false;
+    updateRenderButtons();
   }
 }
 
