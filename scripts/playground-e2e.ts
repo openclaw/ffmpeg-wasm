@@ -10,7 +10,8 @@ import { pipeline } from "node:stream/promises";
 import { assertSourceRaces } from "./playground-source-races.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
-const port = String(4174 + Math.floor(Math.random() * 1000));
+// Both the page and DevTools use Fetch, which blocks some low-numbered ports.
+const port = String(20_000 + Math.floor(Math.random() * 1000));
 const baseUrl = `http://127.0.0.1:${port}`;
 const staticMode = process.env.PLAYGROUND_E2E_STATIC === "1";
 const mode = staticMode ? "static" : "server";
@@ -683,7 +684,7 @@ async function waitForStaticServer() {
     // oxlint-disable-next-line no-await-in-loop -- Polling local static server startup must be sequential.
     await sleep(250);
   }
-  throw new Error("Static playground server did not start");
+  throw new Error(`Static playground server did not start at ${baseUrl}`);
 }
 
 async function jsonGet(url: string) {
