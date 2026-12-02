@@ -109,23 +109,9 @@ function parseFrontmatter(raw: string) {
     if (!item?.groups) {
       continue;
     }
-    const value = item.groups.value.replaceAll(/^["']|["']$/gu, "");
-    switch (item.groups.key) {
-      case "description": {
-        frontmatter.description = value;
-        break;
-      }
-      case "permalink": {
-        frontmatter.permalink = value;
-        break;
-      }
-      case "title": {
-        frontmatter.title = value;
-        break;
-      }
-      default: {
-        break;
-      }
+    const { key, value } = item.groups;
+    if (key === "description" || key === "permalink" || key === "title") {
+      frontmatter[key] = value.replaceAll(/^["']|["']$/gu, "");
     }
   }
   return { body: raw.slice(match[0].length), frontmatter };
@@ -135,9 +121,6 @@ function outputRel(rel: string, frontmatter: Frontmatter) {
   if (typeof frontmatter.permalink === "string" && frontmatter.permalink.length > 0) {
     const permalink = normalizePermalink(frontmatter.permalink);
     return permalink === "/" ? "index.html" : `${permalink.slice(1)}/index.html`;
-  }
-  if (rel === "index.md") {
-    return "docs/index.html";
   }
   return `docs/${rel.replaceAll(/\.md$/gu, ".html")}`;
 }

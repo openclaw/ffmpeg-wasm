@@ -68,7 +68,9 @@ try {
   await step("API and CLI large ffprobe JSON", () => okLargeProbeOutput(wavPath));
   await step("mp3 transcode", () => okFfmpeg(monoAudioArgs(inputPath, mp3Path, "-b:a", "64k")));
   await step("mp4 stream-copy clip", () => okMp4Clip(inputPath, clipPath));
-  await step("mp4 resize transcode", () => okMp4Resize(inputPath, resizedPath));
+  await step("mp4 resize transcode", () =>
+    okFfmpeg(mp4ResizeArgs(inputPath, resizedPath, 80, "-ss", "0.2")),
+  );
   await step("relative cwd output", () =>
     okRelativeCwdOutput(inputPath, relativeCwdPath, relativeWavName),
   );
@@ -85,7 +87,7 @@ try {
     okCliProbe(inputPath);
   });
   await step("CLI mp4 resize transcode", () => {
-    okCliMp4Resize(inputPath, cliResizedPath);
+    okCliFfmpeg(mp4ResizeArgs(inputPath, cliResizedPath, 64), "mp4 resize");
   });
   await step("CLI mp3 transcode", () => {
     okCliMp3(inputPath, cliMp3Path);
@@ -292,19 +294,23 @@ async function okMp4Clip(input: string, output: string) {
   await okProbeMedia(output, { audioCodec: "mp3", durationSeconds: 1, videoCodec: "mpeg4" });
 }
 
-async function okMp4Resize(input: string, output: string) {
-  await okFfmpeg([
+function mp4ResizeArgs(
+  input: string,
+  output: string,
+  width: number,
+  ...inputArgs: string[]
+): string[] {
+  return [
     "-hide_banner",
     "-loglevel",
     "error",
-    "-ss",
-    "0.2",
+    ...inputArgs,
     "-i",
     input,
     "-t",
     "1",
     "-vf",
-    "scale=80:-2,format=yuv420p",
+    `scale=${width}:-2,format=yuv420p`,
     "-c:v",
     "mpeg4",
     "-q:v",
@@ -313,7 +319,7 @@ async function okMp4Resize(input: string, output: string) {
     "-movflags",
     "+faststart",
     output,
-  ]);
+  ];
 }
 
 interface ExpectedMedia {
@@ -456,31 +462,6 @@ function okCliProbe(input: string) {
   if (!Number.isFinite(duration) || duration <= 0) {
     throw new Error(`ffprobe CLI bad duration: ${result.stdout}`);
   }
-}
-
-function okCliMp4Resize(input: string, output: string) {
-  okCliFfmpeg(
-    [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      input,
-      "-t",
-      "1",
-      "-vf",
-      "scale=64:-2,format=yuv420p",
-      "-c:v",
-      "mpeg4",
-      "-q:v",
-      "5",
-      "-an",
-      "-movflags",
-      "+faststart",
-      output,
-    ],
-    "mp4 resize",
-  );
 }
 
 function monoAudioArgs(input: string, output: string, ...outputArgs: string[]): string[] {

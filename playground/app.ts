@@ -313,20 +313,42 @@ function renderPresets() {
   );
 }
 
+let pendingSample: AbortController | undefined;
+
 async function loadSample() {
+  pendingSample?.abort();
+  const request = new AbortController();
+  pendingSample = request;
   setStatus("Loading sample", "busy");
-  const response = await fetch(hasServerBackend() ? "/api/sample" : "sample.webm", {
-    headers: hasServerBackend() ? playgroundHeaders() : {},
-  });
-  if (!response.ok) {
-    await failFromResponse(response);
+  let blob: Blob;
+  try {
+    const response = await fetch(hasServerBackend() ? "/api/sample" : "sample.webm", {
+      headers: hasServerBackend() ? playgroundHeaders() : {},
+      signal: request.signal,
+    });
+    if (!response.ok) {
+      await failFromResponse(response);
+    }
+    blob = await response.blob();
+  } catch (error) {
+    if (request.signal.aborted) {
+      return;
+    }
+    throw error;
+  } finally {
+    if (pendingSample === request) {
+      pendingSample = undefined;
+    }
   }
-  const blob = await response.blob();
+  if (request.signal.aborted) {
+    return;
+  }
   selectOperation("video-mp4");
   await setSourceFile(new File([blob], "sample.webm", { type: "video/webm" }));
 }
 
 async function setSourceFile(file: File) {
+  pendingSample?.abort();
   state.file = file;
   state.probe = null;
   renderPresets();
