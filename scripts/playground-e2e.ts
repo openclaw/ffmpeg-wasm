@@ -166,6 +166,10 @@ try {
         "document.querySelector('[data-testid=preset-video-mp4]')?.classList.contains('active') && document.querySelector('[data-testid=command-preview]')?.value.includes('-c:v mpeg4')",
       );
       await waitFor(cdp, "!document.querySelector('[data-testid=preset-audio-mp3]')?.disabled");
+      await waitFor(
+        cdp,
+        "document.querySelector('[data-testid=preset-clip-mp4]:disabled')?.textContent.includes('VP8')",
+      );
       await runtimeEvaluate(
         cdp,
         `(async () => {

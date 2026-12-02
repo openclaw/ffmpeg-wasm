@@ -7,6 +7,7 @@
 - Pin the shared source-release workflow to a reviewed commit with complete release listing and exact-byte draft retry checks.
 - Batch main CodeQL analysis weekly while preserving PR and manual scans.
 - Keep the workbench Save dialog tied to the selected render so a newer output cannot be written under an older filename.
+- Disable lossless MP4 clipping in the playground when the selected video's codec is VP8.
 
 ## 0.1.2 - 2026-10-23
 
