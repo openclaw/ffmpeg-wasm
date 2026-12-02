@@ -137,7 +137,8 @@ jobs:
             .tmp/playground-e2e-server.png
             .tmp/playground-e2e-static.png
             .tmp/playground-source-races-*.png
-          if-no-files-found: warn
+          include-hidden-files: true
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
           retention-days: 14
 
       - name: Upload dist
