@@ -89,28 +89,46 @@ export async function assertSourceRaces(browserBackend: boolean): Promise<string
     if (browserBackend) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Implements the Worker surface consumed by the app, without starting wasm.
       globalThis.Worker = ControlledWorker as unknown as typeof Worker;
-    } else {
-      globalThis.fetch = (input, options) => {
-        if (typeof input !== "string" || !input.startsWith("/api/")) {
-          return originalFetch(input, options);
-        }
-        return new Promise<Response>((resolve, reject) => {
-          pending.push({
-            fail: () => {
-              reject(new Error("stale failure"));
-            },
-            finish: (duration = "2") => {
-              resolve(
-                new Response(input === "/api/probe" ? probe(duration) : "synthetic output", {
-                  headers: { "X-Output-Name": "stale.mp4" },
-                }),
-              );
-            },
-            progress: () => {},
-          });
-        });
-      };
     }
+    globalThis.fetch = (input, options) => {
+      if (
+        input !== (browserBackend ? "sample.webm" : "/api/sample") &&
+        (browserBackend || typeof input !== "string" || !input.startsWith("/api/"))
+      ) {
+        return originalFetch(input, options);
+      }
+      return new Promise<Response>((resolve, reject) => {
+        pending.push({
+          fail: () => {
+            reject(new Error("stale failure"));
+          },
+          finish: (duration = "2") => {
+            resolve(
+              new Response(input === "/api/probe" ? probe(duration) : "synthetic output", {
+                headers: { "X-Output-Name": "stale.mp4" },
+              }),
+            );
+          },
+          progress: () => {},
+        });
+      });
+    };
+    const replaceSample = async (outcome: "finish" | "fail") => {
+      element("sampleButton").click();
+      const sample = await nextRequest();
+      const replacement = await select();
+      replacement.finish();
+      await tick();
+      sample[outcome]();
+      await tick();
+      expect(
+        element("sourceTitle").textContent === "source.mp4",
+        "Late sample replaced the selected file",
+      );
+      ready();
+    };
+    await replaceSample("finish");
+    await replaceSample("fail");
     const oldProbe = await select();
     const newProbe = await select();
     newProbe.finish();
