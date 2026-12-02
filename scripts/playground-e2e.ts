@@ -285,6 +285,11 @@ function startStaticServer() {
   return createServer((request, response) => {
     // oxlint-disable-next-line promise/prefer-await-to-callbacks, promise/prefer-await-to-then -- Node HTTP request handlers are callback based.
     handleStaticRequest(siteDir, request.url ?? "/", response).catch((error: unknown) => {
+      if (response.headersSent || response.destroyed) {
+        // A browser can stop reading a media response after its headers have been sent.
+        response.destroy();
+        return;
+      }
       response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
       response.end(error instanceof Error ? error.message : "Static server failed");
     });
