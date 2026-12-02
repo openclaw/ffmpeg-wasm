@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clear the playground worker timers when a browser tool request fails to start.
 - Keep a newly selected file active when an earlier playground sample download finishes or fails.
 
 - Update the local Pages toolchain to Wrangler 4.153.0, which brings in patched sharp and Undici versions while retaining the workerd TLS distrust policy.
