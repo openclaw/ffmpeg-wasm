@@ -8,6 +8,7 @@
 
 - Clear the playground worker timers when a browser tool request fails to start.
 - Keep a newly selected file active when an earlier playground sample download finishes or fails.
+- Run the Emscripten 6.0.11 compiler with the pinned Node.js 24.22.1 runtime in CI, Pages, and release builds.
 - Update the local Pages toolchain to Wrangler 4.153.0, which brings in patched sharp and Undici versions while retaining the workerd TLS distrust policy.
 - Update the development cleanup command to rimraf 6.1.4, which uses patched versions of glob and minimatch.
 - Pin the shared source-release workflow to a reviewed commit with complete release listing and exact-byte draft retry checks.
