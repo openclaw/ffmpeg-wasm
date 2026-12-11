@@ -2,15 +2,19 @@
 
 ## Unreleased
 
+## 0.1.3 - 2026-12-11
+
+**Highlights:** The browser workbench keeps the selected file and its output in sync during downloads and saves, and skips the lossless MP4 clipping option for VP8 input.
+
 - Clear the playground worker timers when a browser tool request fails to start.
 - Keep a newly selected file active when an earlier playground sample download finishes or fails.
-
 - Update the local Pages toolchain to Wrangler 4.153.0, which brings in patched sharp and Undici versions while retaining the workerd TLS distrust policy.
 - Update the development cleanup command to rimraf 6.1.4, which uses patched versions of glob and minimatch.
 - Pin the shared source-release workflow to a reviewed commit with complete release listing and exact-byte draft retry checks.
 - Batch main CodeQL analysis weekly while preserving PR and manual scans.
 - Keep the workbench Save dialog tied to the selected render so a newer output cannot be written under an older filename.
 - Disable lossless MP4 clipping in the playground when the selected video's codec is VP8.
+- Include conversion outputs and browser screenshots in the CI verification artifact.
 
 ## 0.1.2 - 2026-10-23
 
