@@ -3,8 +3,8 @@ import { randomBytes } from "node:crypto";
 import {
   createReadStream,
   createWriteStream,
+  existsSync,
   readFileSync,
-  mkdirSync,
   mkdtempSync,
   rmSync,
   statSync,
@@ -14,27 +14,18 @@ import { basename, extname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { runFfmpeg, runFfprobe } from "../src/index.js";
-import { buildCommand, outputs, type Operation } from "../playground/command.js";
+import { buildCommand, formatSeconds, outputs, type Operation } from "../playground/command.js";
 import { generateSampleVideo } from "./sample-video.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const compiledPlaygroundDir = resolve(root, "lib", "playground");
 const playgroundDir = resolve(root, "playground");
-const scratchRoot = resolve(root, ".tmp", "playground");
-const sampleVideoPath = resolve(scratchRoot, "sample-wasm.webm");
+// Older builds wrote directly to playground/sample-wasm.webm and could leave it truncated.
+const sampleVideoPath = resolve(root, ".tmp", "playground", "samples", "sample-wasm.webm");
 const port = parsePort(process.env.FFMPEG_WASM_PLAYGROUND_PORT ?? process.env.PORT);
 const maxUploadBytes = 2 * 1024 * 1024 * 1024;
 const requestToken = randomBytes(24).toString("base64url");
 let sampleGeneration: Promise<void> | undefined;
-
-interface OutputPlan {
-  args: string[];
-  fileName: string;
-  mimeType: string;
-  outputPath: string;
-}
-
-mkdirSync(scratchRoot, { recursive: true });
 
 const server = createServer((request, response) => {
   // oxlint-disable-next-line promise/prefer-await-to-callbacks, promise/prefer-await-to-then -- Node HTTP request handlers are callback based.
@@ -137,15 +128,16 @@ function buildOutputPlan(
   inputPath: string,
   jobDir: string,
   params: URLSearchParams,
-): OutputPlan {
+) {
   const { fileName, mimeType } = outputs[operation];
   const outputPath = join(jobDir, fileName);
   const wav = operation === "audio-wav";
+  const width = Math.round(numberParam(params, "width", 1280, 128, 3840));
   const args = buildCommand(operation, inputPath, outputPath, {
     start: formatSeconds(numberParam(params, "start", 0, 0, 86_400)),
     duration: formatSeconds(numberParam(params, "duration", 5, 0.2, 86_400)),
     frameTime: formatSeconds(numberParam(params, "frameTime", 1, 0, 86_400)),
-    width: String(integerParam(params, "width", 1280, 128, 3840)),
+    width: String(width),
     quality: choiceParam(params, "quality", ["small", "balanced", "high"], "balanced"),
     audioBitrate: choiceParam(params, "audioBitrate", ["48k", "96k", "128k", "192k"], "128k"),
     sampleRate: choiceParam(
@@ -305,20 +297,18 @@ class HttpError extends Error {
 }
 
 async function ensureSampleVideo() {
-  try {
-    statSync(sampleVideoPath);
+  if (sampleGeneration) {
+    await sampleGeneration;
     return;
-  } catch {
-    // Generate below.
   }
-  sampleGeneration ??= generateSampleVideo(sampleVideoPath, { format: "webm" });
-  const pendingGeneration = sampleGeneration;
+  if (existsSync(sampleVideoPath)) {
+    return;
+  }
+  sampleGeneration = generateSampleVideo(sampleVideoPath, { format: "webm" });
   try {
-    await pendingGeneration;
+    await sampleGeneration;
   } finally {
-    if (sampleGeneration === pendingGeneration) {
-      sampleGeneration = undefined;
-    }
+    sampleGeneration = undefined;
   }
 }
 
@@ -358,16 +348,6 @@ function numberParam(
   return Math.min(max, Math.max(min, value));
 }
 
-function integerParam(
-  params: URLSearchParams,
-  name: string,
-  fallback: number,
-  min: number,
-  max: number,
-) {
-  return Math.round(numberParam(params, name, fallback, min, max));
-}
-
 function choiceParam<const T extends string>(
   params: URLSearchParams,
   name: string,
@@ -376,10 +356,6 @@ function choiceParam<const T extends string>(
 ): T {
   const value = params.get(name);
   return choices.find((choice) => choice === value) ?? fallback;
-}
-
-function formatSeconds(value: number) {
-  return String(Math.round(value * 1000) / 1000);
 }
 
 function parsePort(raw: string | undefined) {

@@ -103,7 +103,7 @@ try {
     okCliFfmpeg(mp4ResizeArgs(inputPath, cliResizedPath, 64), "mp4 resize");
   });
   await step("CLI mp3 transcode", () => {
-    okCliMp3(inputPath, cliMp3Path);
+    okCliFfmpeg(monoAudioArgs(inputPath, cliMp3Path, "-b:a", "64k"), "mp3 transcode");
   });
   await step("CLI failure stderr", () => {
     okCliFailure();
@@ -124,24 +124,7 @@ try {
       pngPath,
     ]),
   );
-  await step("raw gray frame", () =>
-    okFfmpeg([
-      "-hide_banner",
-      "-ss",
-      "0.5",
-      "-i",
-      inputPath,
-      "-frames:v",
-      "1",
-      "-vf",
-      "scale=32:32,format=gray",
-      "-f",
-      "rawvideo",
-      "-pix_fmt",
-      "gray",
-      rawPath,
-    ]),
-  );
+  await step("raw gray frame", () => okFfmpeg(grayFrameArgs(inputPath, rawPath)));
   await step("null stdout pipe", () =>
     okFfmpeg(["-hide_banner", "-loglevel", "error", "-i", inputPath, "-an", "-f", "null", "-"]),
   );
@@ -185,22 +168,6 @@ try {
   throw error;
 } finally {
   rmSync(work, { recursive: true, force: true });
-}
-
-interface ProbeStream {
-  codec_name?: unknown;
-  codec_type?: unknown;
-  width?: unknown;
-  height?: unknown;
-}
-
-interface ProbeFormat {
-  duration?: unknown;
-}
-
-interface ProbeJson {
-  streams: ProbeStream[];
-  format: ProbeFormat | null;
 }
 
 function durationProbeArgs(input: string): string[] {
@@ -455,10 +422,6 @@ function monoAudioArgs(input: string, output: string, ...outputArgs: string[]): 
   ];
 }
 
-function okCliMp3(input: string, output: string) {
-  okCliFfmpeg(monoAudioArgs(input, output, "-b:a", "64k"), "mp3 transcode");
-}
-
 function okCliFfmpeg(args: string[], label: string) {
   const result = spawnSync(process.execPath, [resolve(root, "lib/src/cli.js"), ...args], {
     encoding: "utf8",
@@ -493,35 +456,38 @@ function okCliFailure() {
 }
 
 async function okRawStdout(input: string, expectedPath: string) {
-  const result = await runFfmpeg(rawStdoutArgs(input), { timeoutMs: 30_000 });
+  const result = await runFfmpeg(grayFrameArgs(input, "-"), { timeoutMs: 30_000 });
   if (result.exitCode !== 0) {
     fail("ffmpeg raw stdout", result);
   }
-  if (result.stdout.byteLength !== 1024) {
-    throw new Error(`raw stdout size mismatch: ${result.stdout.byteLength}`);
-  }
-  assertSameBytes(result.stdout, readFileSync(expectedPath), "raw stdout bytes");
+  assertGrayFrame(result.stdout, expectedPath, "raw stdout");
 }
 
 function okRawCliStdout(input: string, expectedPath: string) {
   const result = spawnSync(process.execPath, [
     resolve(root, "lib/src/cli.js"),
-    ...rawStdoutArgs(input),
+    ...grayFrameArgs(input, "-"),
   ]);
   if (result.status !== 0) {
     throw new Error(`ffmpeg CLI raw stdout failed: ${spawnOutput(result)}`);
   }
-  if (result.stdout.byteLength !== 1024) {
-    throw new Error(`CLI raw stdout size mismatch: ${result.stdout.byteLength}`);
+  assertGrayFrame(result.stdout, expectedPath, "CLI raw stdout");
+}
+
+function assertGrayFrame(actual: Buffer, expectedPath: string, label: string) {
+  if (actual.byteLength !== 32 * 32) {
+    throw new Error(`${label} size mismatch: ${actual.byteLength}`);
   }
-  assertSameBytes(result.stdout, readFileSync(expectedPath), "CLI raw stdout bytes");
+  if (!actual.equals(readFileSync(expectedPath))) {
+    throw new Error(`${label} bytes mismatch`);
+  }
 }
 
 function wavStdinArgs() {
   return ["-hide_banner", "-loglevel", "error", "-f", "wav", "-i", "-", "-vn", "-f", "null", "-"];
 }
 
-function rawStdoutArgs(input: string) {
+function grayFrameArgs(input: string, output: string) {
   return [
     "-hide_banner",
     "-loglevel",
@@ -538,7 +504,7 @@ function rawStdoutArgs(input: string) {
     "rawvideo",
     "-pix_fmt",
     "gray",
-    "-",
+    output,
   ];
 }
 
@@ -548,43 +514,20 @@ async function step(label: string, fn: () => Promise<void> | void) {
 }
 
 function assertFile(path: string, minBytes: number, label: string) {
-  const bytes = readFileSync(path);
-  if (bytes.byteLength < minBytes) {
-    throw new Error(`${label} too small: ${bytes.byteLength}`);
+  const { size } = statSync(path);
+  if (size < minBytes) {
+    throw new Error(`${label} too small: ${size}`);
   }
 }
 
-function assertSameBytes(actual: Buffer, expected: Buffer, label: string) {
-  if (!actual.equals(expected)) {
-    throw new Error(`${label} mismatch`);
-  }
-}
-
-function parseProbeJson(text: string): ProbeJson {
+function parseProbeJson(text: string) {
   const value: unknown = JSON.parse(text);
   if (!isRecord(value)) {
     throw new Error("ffprobe json root is not an object");
   }
-  const rawStreams = value.streams;
-  const streams = Array.isArray(rawStreams)
-    ? rawStreams.flatMap((stream): ProbeStream[] => {
-        if (!isRecord(stream)) {
-          return [];
-        }
-        return [
-          {
-            codec_name: stream.codec_name,
-            codec_type: stream.codec_type,
-            height: stream.height,
-            width: stream.width,
-          },
-        ];
-      })
-    : [];
-  const rawFormat = value.format;
   return {
-    streams,
-    format: isRecord(rawFormat) ? { duration: rawFormat.duration } : null,
+    streams: Array.isArray(value.streams) ? value.streams.filter(isRecord) : [],
+    format: isRecord(value.format) ? value.format : null,
   };
 }
 
@@ -593,7 +536,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function fail(label: string, result: RunResult): never {
-  writeFileSync(join(work, "last-stderr.txt"), result.stderr);
   throw new Error(`${label} failed (${result.exitCode}): ${result.stderrText}`);
 }
 

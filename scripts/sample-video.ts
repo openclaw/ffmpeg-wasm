@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { runFfmpeg } from "../src/index.js";
 
 export interface SampleVideoOptions {
@@ -50,12 +50,28 @@ export async function generateSampleVideo(
   outputPath: string,
   options: SampleVideoOptions = {},
 ): Promise<void> {
+  const directory = dirname(outputPath);
+  mkdirSync(directory, { recursive: true });
+  // The playground treats the final filename as a cache hit, even during another request.
+  const staging = mkdtempSync(join(directory, ".sample-"));
+  try {
+    const pending = join(staging, basename(outputPath));
+    await renderSample(pending, options);
+    if (!existsSync(pending)) {
+      throw new Error(`WASM sample video generation produced no output: ${outputPath}`);
+    }
+    renameSync(pending, outputPath);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+async function renderSample(outputPath: string, options: SampleVideoOptions) {
   const durationSeconds = options.durationSeconds ?? 8;
   const format = options.format ?? "mp4";
   const frameRate = options.frameRate ?? 24;
   const height = options.height ?? 540;
   const width = options.width ?? 960;
-  mkdirSync(dirname(outputPath), { recursive: true });
 
   const result = await runFfmpeg(
     [
@@ -86,8 +102,5 @@ export async function generateSampleVideo(
   );
   if (result.exitCode !== 0) {
     throw new Error(result.stderrText || "WASM sample video generation failed");
-  }
-  if (!existsSync(outputPath)) {
-    throw new Error(`WASM sample video generation produced no output: ${outputPath}`);
   }
 }

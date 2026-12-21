@@ -2,7 +2,7 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
@@ -266,6 +266,7 @@ try {
     }
   } finally {
     await stop(chrome);
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 3 });
   }
 } finally {
   await stop(server);
@@ -582,27 +583,10 @@ async function renderPreview(cdp: CdpClient, element: "video" | "audio" | "img",
 
 async function clickSelector(cdp: CdpClient, selector: string) {
   const point = await elementCenter(cdp, selector);
-  await cdp.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mouseMoved",
-    x: point.x,
-    y: point.y,
-  });
-  await cdp.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mousePressed",
-    x: point.x,
-    y: point.y,
-  });
-  await cdp.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mouseReleased",
-    x: point.x,
-    y: point.y,
-  });
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+    // oxlint-disable-next-line no-await-in-loop -- Dispatch each phase of a click in order.
+    await cdp.send("Input.dispatchMouseEvent", { ...point, button: "left", clickCount: 1, type });
+  }
 }
 
 async function elementCenter(cdp: CdpClient, selector: string) {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep incomplete playground samples out of the cache so concurrent requests wait for a complete WebM and failed renders can retry.
+
 - Build with FFmpeg 9.1, Emscripten 6.0.13 and Node 24.24.0. Update the local Pages and development tools to pick up patched ws, minimatch and semver dependencies.
 
 ## 0.1.3 - 2026-12-11
