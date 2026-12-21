@@ -58,3 +58,18 @@ await test("runner preserves diagnostics when the module fails", async (t) => {
   assert.equal(result.stderr.length, message.length + 1, "diagnostic was truncated");
   assert.equal(result.stderrText, `${message}\n`);
 });
+
+for (const [name, source] of [
+  ["early onExit", "options.onExit(23); await new Promise(() => {});"],
+  ["late onExit", "setTimeout(() => options.onExit(23), 20);"],
+  ["ExitStatus", 'throw { name: "ExitStatus", status: 23 };'],
+  ["text exit", 'throw "Program terminated with exit(23)";'],
+] as const) {
+  // oxlint-disable-next-line no-await-in-loop -- Each test owns a runner.
+  await test(`runner reports ${name} without waiting on the wrong event`, async (t) => {
+    const distDir = createMockDist(t, `export default async function(options) { ${source} }`);
+    const result = await runFfmpeg([], { distDir, timeoutMs: 5000 });
+    assert.equal(result.exitCode, 23, result.stderrText);
+    assert.equal(result.stderrText, "");
+  });
+}

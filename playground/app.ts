@@ -147,7 +147,7 @@ function requireElement<T extends Element>(
 ) {
   const element = document.querySelector(selector);
   if (!(element instanceof constructor)) {
-    throw new Error(`Missing required element: ${selector}`);
+    throw new TypeError(`Missing required element: ${selector}`);
   }
   return element;
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build with FFmpeg 9.1, Emscripten 6.0.13 and Node 24.24.0. Update the local Pages and development tools to pick up patched ws, minimatch and semver dependencies.
+
 ## 0.1.3 - 2026-12-11
 
 **Highlights:** The browser workbench keeps the selected file and its output in sync during downloads and saves, and skips the lossless MP4 clipping option for VP8 input.

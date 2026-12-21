@@ -20,7 +20,7 @@ export async function assertSourceRaces(browserBackend: boolean): Promise<string
   const element = (id: string) => {
     const found = document.querySelector(`#${id}`);
     if (!(found instanceof HTMLElement)) {
-      throw new Error(`Missing ${id}`);
+      throw new TypeError(`Missing ${id}`);
     }
     return found;
   };
@@ -43,7 +43,7 @@ export async function assertSourceRaces(browserBackend: boolean): Promise<string
   const select = () => {
     const input = element("fileInput");
     if (!(input instanceof HTMLInputElement)) {
-      throw new Error("Missing file input");
+      throw new TypeError("Missing file input");
     }
     const transfer = new DataTransfer();
     // Same name and bytes, different File identity: filenames cannot identify a selection.

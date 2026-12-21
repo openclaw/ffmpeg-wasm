@@ -6,4 +6,5 @@ allowBuilds:
 
 # Keep the local TLS runtime pinned to the version required by Wrangler and Miniflare.
 overrides:
-  workerd: 1.20261023.1
+  workerd: 1.20261216.1
+  "miniflare>sharp": 0.35.6

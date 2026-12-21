@@ -30,10 +30,7 @@ if (!tool || !distDir) {
 }
 
 let exitCode = 0;
-let resolveExit!: () => void;
-const exited = new Promise<void>((resolvePromise) => {
-  resolveExit = resolvePromise;
-});
+const exited = Promise.withResolvers<number>();
 
 try {
   const jsPath = resolve(distDir, `${tool}.js`);
@@ -53,30 +50,19 @@ try {
     printErr: (line: string) => {
       writeOutput(2, `${line}\n`);
     },
-    onExit: (code: number) => {
-      exitCode = code;
-      resolveExit();
-    },
+    onExit: exited.resolve,
   });
 
-  await Promise.race([
-    exited,
-    module.then(
-      () => new Promise<never>(() => {}),
-      (error: unknown) => {
-        if (isExitStatus(error)) {
-          exitCode =
-            typeof error.status === "number" ? error.status : (parseExitStatus(error) ?? exitCode);
-          resolveExit();
-          return new Promise<never>(() => {});
-        }
-        throw error;
-      },
-    ),
-  ]);
+  // The factory can resolve before onExit, or never settle once onExit fires.
+  await Promise.race([exited.promise, module]);
+  exitCode = await exited.promise;
 } catch (error) {
-  writeOutput(2, `${formatError(error)}\n`);
-  exitCode = 1;
+  if (isExitStatus(error)) {
+    exitCode = typeof error.status === "number" ? error.status : (parseExitStatus(error) ?? 0);
+  } else {
+    writeOutput(2, `${formatError(error)}\n`);
+    exitCode = 1;
+  }
 }
 
 process.exit(exitCode);

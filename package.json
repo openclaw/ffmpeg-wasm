@@ -32,16 +32,16 @@
     "verify": "pnpm compile && node lib/scripts/verify.js && node lib/scripts/verify-signals.js"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
-    "oxfmt": "^0.71.0",
-    "oxlint": "1.86.0",
-    "oxlint-tsgolint": "^7.0.2003",
-    "rimraf": "^6.1.4",
-    "typescript": "^7.0.2",
-    "wrangler": "4.153.0"
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "rimraf": "^6.1.5",
+    "typescript": "^7.1.2",
+    "wrangler": "4.176.0"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@12.15.0"
+  "packageManager": "pnpm@12.30.1"
 }
