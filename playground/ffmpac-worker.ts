@@ -112,13 +112,10 @@ function isProgressKey(key: string) {
 }
 
 function parseProgressTime(progress: Record<string, string>) {
-  const micros = parseFiniteNumber(progress.out_time_us);
+  // FFmpeg reports both the current and historical field in microseconds.
+  const micros = parseFiniteNumber(progress.out_time_us) ?? parseFiniteNumber(progress.out_time_ms);
   if (micros !== undefined) {
     return micros / 1_000_000;
-  }
-  const millis = parseFiniteNumber(progress.out_time_ms);
-  if (millis !== undefined) {
-    return millis / 1_000_000;
   }
   const clock = progress.out_time;
   if (clock === undefined) {

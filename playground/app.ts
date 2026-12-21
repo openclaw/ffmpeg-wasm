@@ -1,12 +1,11 @@
-import { buildCommand, outputs, type Operation } from "./command.js";
+import { buildCommand, formatSeconds, outputs, type Operation } from "./command.js";
 import type {
   BrowserToolProgress,
   BrowserToolRequest,
   BrowserToolResult,
-  BrowserWorkerProgress,
   BrowserWorkerResponse,
 } from "./worker-protocol.js";
-import { isCurrentSource, statusForRenderProgress } from "./current-source.js";
+import { isCurrentSource, renderProgress } from "./current-source.js";
 
 type StatusMode = "busy" | "error" | "idle";
 
@@ -215,7 +214,9 @@ renderPresets();
 bindEvents();
 updateControls();
 updateCommand();
-configureBackendAvailability();
+if (!hasServerBackend()) {
+  setStatus("Browser ffmpac", "idle");
+}
 
 function bindEvents() {
   elements.fileInput.addEventListener(
@@ -264,13 +265,6 @@ function bindEvents() {
     input.addEventListener("input", updateCommand);
     input.addEventListener("change", updateCommand);
   }
-}
-
-function configureBackendAvailability() {
-  if (hasServerBackend()) {
-    return;
-  }
-  setStatus("Browser ffmpac", "idle");
 }
 
 function cannotCopyVideoToMp4(operation: Operation) {
@@ -620,40 +614,22 @@ function setMetrics(container: HTMLElement, values: string[]) {
 }
 
 function updateControls() {
-  const preset = currentPreset();
-  elements.parameterTitle.textContent = preset.name;
-  for (const field of document.querySelectorAll(".clip-field")) {
-    field.classList.toggle(
-      "hidden",
-      state.operation !== "clip-mp4" && state.operation !== "video-mp4",
-    );
+  const { operation } = state;
+  elements.parameterTitle.textContent = currentPreset().name;
+  const frame = operation === "poster-png" || operation === "hash-raw";
+  const video = operation === "video-mp4";
+  showFields(".clip-field", video || operation === "clip-mp4");
+  showFields(".frame-field", frame);
+  showFields(".size-field", frame || video);
+  showFields(".video-quality-field", video);
+  showFields(".audio-field", operation === "audio-mp3" || operation === "audio-wav");
+  elements.bitrateSelect.closest(".field")?.classList.toggle("hidden", operation !== "audio-mp3");
+}
+
+function showFields(selector: string, visible: boolean) {
+  for (const field of document.querySelectorAll(selector)) {
+    field.classList.toggle("hidden", !visible);
   }
-  for (const field of document.querySelectorAll(".frame-field")) {
-    field.classList.toggle(
-      "hidden",
-      state.operation !== "poster-png" && state.operation !== "hash-raw",
-    );
-  }
-  for (const field of document.querySelectorAll(".size-field")) {
-    field.classList.toggle(
-      "hidden",
-      state.operation !== "poster-png" &&
-        state.operation !== "hash-raw" &&
-        state.operation !== "video-mp4",
-    );
-  }
-  for (const field of document.querySelectorAll(".video-quality-field")) {
-    field.classList.toggle("hidden", state.operation !== "video-mp4");
-  }
-  for (const field of document.querySelectorAll(".audio-field")) {
-    field.classList.toggle(
-      "hidden",
-      state.operation !== "audio-mp3" && state.operation !== "audio-wav",
-    );
-  }
-  elements.bitrateSelect
-    .closest(".field")
-    ?.classList.toggle("hidden", state.operation !== "audio-mp3");
 }
 
 function updateCommand() {
@@ -663,7 +639,9 @@ function updateCommand() {
 }
 
 function displayCommand() {
-  return ["ffmpeg", ...buildDisplayArgs()].map((value) => quoteShell(value)).join(" ");
+  const input = state.file?.name ?? "input.mp4";
+  const args = buildBackendArgs(input, outputs[state.operation].fileName);
+  return ["ffmpeg", ...args].map((value) => quoteShell(value)).join(" ");
 }
 
 async function renderWithBackend(): Promise<RenderOutput> {
@@ -695,11 +673,11 @@ async function probeFileInBrowser(file: File): Promise<ProbeResult> {
 async function renderWithBrowserFfmpac(file: File): Promise<RenderOutput> {
   const operation = state.operation;
   const inputPath = `/input${inputExtension(file.name)}`;
-  const outputName = outputs[state.operation].fileName;
+  const outputName = outputs[operation].fileName;
   const outputPath = `/${outputName}`;
   const args = buildBackendArgs(inputPath, outputPath);
   const result = await runBrowserTool("ffmpeg", {
-    args: progressArgs(args),
+    args: ["-progress", "pipe:2", "-nostats", ...args],
     inputPath,
     onProgress: renderProgressHandler(file, progressDurationSeconds(operation, args)),
     outputPath,
@@ -749,7 +727,7 @@ async function runBrowserTool(
         if (response.id !== id) {
           return;
         }
-        if (isProgressResponse(response)) {
+        if ("type" in response) {
           refreshIdleTimeout();
           options.onProgress?.(response.progress);
           return;
@@ -793,31 +771,19 @@ async function runBrowserTool(
   }
 }
 
-function isProgressResponse(response: BrowserWorkerResponse): response is BrowserWorkerProgress {
-  return "type" in response && response.type === "progress";
-}
-
-function progressArgs(args: string[]) {
-  return ["-progress", "pipe:2", "-nostats", ...args];
-}
-
 function renderProgressHandler(source: File, durationSeconds: number | null) {
   return (progress: BrowserToolProgress) => {
-    if (!isCurrentSource(source, state.file)) {
+    const update = renderProgress(source, state.file, progress, durationSeconds);
+    if (update === null) {
       return;
     }
-    const status = statusForRenderProgress(source, state.file, progress, durationSeconds);
+    if (update.percent !== null) {
+      setStatus(`Rendering ${update.percent}%`, "busy");
+    }
     if (progress.phase === "end") {
-      showProgress("Finalizing output", 1);
-      if (status !== null) {
-        setStatus(status, "busy");
-      }
+      showProgress("Finalizing output", update.percent);
       return;
     }
-    const ratio =
-      durationSeconds === null || progress.outTimeSeconds === undefined
-        ? null
-        : Math.min(Math.max(progress.outTimeSeconds / durationSeconds, 0), 0.99);
     const detailParts: string[] = [];
     if (progress.outTimeSeconds !== undefined) {
       detailParts.push(`time ${formatDuration(progress.outTimeSeconds)}`);
@@ -828,10 +794,7 @@ function renderProgressHandler(source: File, durationSeconds: number | null) {
     if (progress.speed !== undefined && progress.speed.length > 0) {
       detailParts.push(`speed ${progress.speed}`);
     }
-    showProgress(detailParts.join(" · ") || "ffmpac is working", ratio);
-    if (status !== null) {
-      setStatus(status, "busy");
-    }
+    showProgress(detailParts.join(" · ") || "ffmpac is working", update.percent);
   };
 }
 
@@ -907,11 +870,6 @@ function buildQuery() {
     query.set("channels", elements.channelsSelect.value);
   }
   return query;
-}
-
-function buildDisplayArgs(): string[] {
-  const input = state.file?.name ?? "input.mp4";
-  return buildBackendArgs(input, outputs[state.operation].fileName);
 }
 
 function buildBackendArgs(input: string, output: string): string[] {
@@ -992,16 +950,15 @@ function setStatus(text: string, mode: StatusMode) {
   elements.statusPill.classList.toggle("error", mode === "error");
 }
 
-function showProgress(detail: string, ratio: number | null) {
+function showProgress(detail: string, percent: number | null) {
   elements.progressPanel.hidden = false;
   elements.progressDetail.textContent = detail;
-  if (ratio === null) {
+  if (percent === null) {
     elements.progressPanel.classList.add("indeterminate");
     elements.progressBar.style.width = "42%";
     elements.progressValue.textContent = "Working";
     return;
   }
-  const percent = Math.round(Math.min(Math.max(ratio, 0), 1) * 100);
   elements.progressPanel.classList.remove("indeterminate");
   elements.progressBar.style.width = `${percent}%`;
   elements.progressValue.textContent = `${percent}%`;
@@ -1054,10 +1011,6 @@ function hasServerBackend() {
 function inputExtension(name: string) {
   const match = /\.[a-z0-9]{1,8}$/iu.exec(name);
   return match?.[0].toLowerCase() ?? ".mp4";
-}
-
-function formatSeconds(value: number) {
-  return String(Math.round(value * 1000) / 1000);
 }
 
 function formatBytes(bytes: number) {

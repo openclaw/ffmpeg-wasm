@@ -127,15 +127,9 @@ function spawnTool(
             }, forcedKillDelayMs);
           }, options.timeoutMs);
     const cleanup = () => {
-      if (timeout) {
-        clearTimeout(timeout);
-      }
-      if (forceKill) {
-        clearTimeout(forceKill);
-      }
-      if (stdinBrokenPipe) {
-        clearTimeout(stdinBrokenPipe);
-      }
+      clearTimeout(timeout);
+      clearTimeout(forceKill);
+      clearTimeout(stdinBrokenPipe);
     };
     const finishReject = (error: Error) => {
       if (settled) {
@@ -164,10 +158,7 @@ function spawnTool(
     };
     child.on("error", finishReject);
     child.on("exit", () => {
-      if (stdinBrokenPipe) {
-        clearTimeout(stdinBrokenPipe);
-        stdinBrokenPipe = undefined;
-      }
+      clearTimeout(stdinBrokenPipe);
     });
     child.on("close", (code, signal) => {
       if (timeoutError) {

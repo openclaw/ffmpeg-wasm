@@ -5,7 +5,7 @@ description: "Enabled FFmpeg codecs, muxers, demuxers, protocols, and filters."
 
 # Build Surface
 
-The build intentionally starts from `--disable-all` and enables only the pieces needed by the wrapper and playground.
+The build starts with `--disable-all`. The lists below include components that FFmpeg 9.1 enables automatically to support the selected codecs, formats and filters. A demuxer can read a container or stream even when the build lacks a decoder for its audio or video.
 
 ## Programs
 
@@ -26,6 +26,8 @@ The build intentionally starts from `--disable-all` and enables only the pieces 
 ## Demuxers
 
 - `aac`
+- `ac3`
+- `eac3`
 - `flac`
 - `hls`
 - `image2`
@@ -78,19 +80,21 @@ The build intentionally starts from `--disable-all` and enables only the pieces 
 - `rawvideo`
 - `wrapped_avframe`
 
+## Parsers
+
+- `aac`, `ac3`, `flac`, `mpegaudio`, `opus`, `vorbis`
+- `h264`, `hevc`, `mjpeg`, `mpeg4video`, `png`, `vp8`, `vp9`
+
 ## Filters
 
-- `aformat`
-- `aresample`
-- `format`
-- `metadata`
-- `null`
-- `scale`
-- `select`
-- `showinfo`
-- `signalstats`
-- `sine`
-- `testsrc2`
+- `aformat`, `anull`, `aresample`, `atrim`, `sine`
+- `alphamerge`, `crop`, `format`, `hflip`, `metadata`, `null`, `rotate`, `scale`, `select`, `showinfo`, `signalstats`, `testsrc2`, `transpose`, `trim`, `vflip`
+
+## Bitstream Filters
+
+- `aac_adtstoasc`
+- `vp9_superframe`
+- `vp9_superframe_split`
 
 ## External Libraries
 

@@ -15,9 +15,10 @@ import { generateSampleVideo } from "./sample-video.js";
 const root = resolve(import.meta.dirname, "..", "..");
 const docsDir = resolve(root, "docs");
 const compiledPlaygroundDir = resolve(root, "lib", "playground");
-const outDir = resolve(root, "dist", "docs-site");
+const dist = resolve(root, "dist");
+const outDir = resolve(dist, "docs-site");
 const playgroundDir = resolve(root, "playground");
-const browserDist = resolve(root, "dist", "browser");
+const browserDist = resolve(dist, "browser");
 const repoBase = "https://github.com/openclaw/ffmpeg-wasm";
 const productName = "ffmpeg.sh";
 const tagline = "Lightweight FFmpeg WebAssembly for local media automation";
@@ -416,7 +417,7 @@ function copyGeneratedLicenses(outputDir: string) {
     "LICENSE.libvpx",
     "PATENTS.libvpx",
   ]) {
-    const source = resolve(distRoot(), name);
+    const source = resolve(dist, name);
     if (!existsSync(source)) {
       throw new Error(`Missing dist/${name}. Run pnpm build before building docs.`);
     }
@@ -424,13 +425,9 @@ function copyGeneratedLicenses(outputDir: string) {
   }
 }
 
-function distRoot() {
-  return resolve(root, "dist");
-}
-
 async function writeSampleVideo() {
   const samplePath = resolve(outDir, "sample.webm");
-  if (allowMissingBrowserBundle && !existsSync(resolve(distRoot(), "ffmpeg.js"))) {
+  if (allowMissingBrowserBundle && !existsSync(resolve(dist, "ffmpeg.js"))) {
     console.warn("sample video skipped: wasm bundle unavailable");
     return;
   }

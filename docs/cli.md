@@ -22,6 +22,18 @@ node lib/src/ffprobe-cli.js \
   input.mp4
 ```
 
+## Probe Stream Metadata
+
+FFprobe 9.1 can omit the empty `programs` and `stream_groups` arrays when you request only stream fields. If your parser needs those sections, request them explicitly. This command also works with FFprobe 9.0.2.
+
+```sh
+node lib/src/ffprobe-cli.js \
+  -v error \
+  -show_entries stream=codec_name,width,height:program:stream_group \
+  -of json \
+  input.mp4
+```
+
 ## Extract Speech WAV
 
 ```sh

@@ -15,7 +15,7 @@ Then open `http://127.0.0.1:4173`.
 
 ![Media Bench playground](assets/media-bench.png)
 
-The workbench is a ffmpac test surface. It does not use browser-native media encoders as a substitute; static hosting runs the browser ffmpac bundle in a dedicated worker.
+The local server generates the sample WebM on demand. Concurrent requests share the same render, and only a completed file enters the cache. If generation fails, load the sample again to retry. Static hosting runs the browser ffmpac bundle in a dedicated worker.
 
 ## What It Does
 
