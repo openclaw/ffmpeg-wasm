@@ -24,14 +24,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.15.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.1
+          node-version: 24.24.0
           cache: pnpm
 
       - name: Install dependencies
@@ -47,8 +45,8 @@ jobs:
     env:
       CI: "true"
       EM_CACHE: ${{ github.workspace }}/.cache/emcache
-      EMSDK_VERSION: 6.0.11
-      FFMPEG_VERSION: n9.0.2
+      EMSDK_VERSION: 6.0.13
+      FFMPEG_VERSION: n9.1
       FFMPEG_WASM_VERIFY_OUTPUT_DIR: .tmp/verify-proof
       LAME_REF: 2badea1974ae36cb8312afe99cff1e6b3b5decee
       LIBVPX_REF: v1.17.0
@@ -57,14 +55,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.15.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.22.1
+          node-version: 24.24.0
           cache: pnpm
 
       - name: Install system dependencies
@@ -99,10 +95,10 @@ jobs:
             .cache/lame
             .cache/libvpx
             .cache/emcache
-          key: wasm-${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}-node24.22.1-${{ env.FFMPEG_VERSION }}-${{ env.LAME_REF }}-${{ env.LIBVPX_REF }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build.ts') }}
+          key: wasm-${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}-node24.24.0-${{ env.FFMPEG_VERSION }}-${{ env.LAME_REF }}-${{ env.LIBVPX_REF }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build.ts') }}
           restore-keys: |
-            wasm-${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}-node24.22.1-${{ env.FFMPEG_VERSION }}-
-            wasm-${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}-node24.22.1-
+            wasm-${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}-node24.24.0-${{ env.FFMPEG_VERSION }}-
+            wasm-${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}-node24.24.0-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -129,7 +125,7 @@ jobs:
 
       - name: Upload conversion proof
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ffmpeg-wasm-conversion-proof
           path: |
@@ -143,7 +139,7 @@ jobs:
 
       - name: Upload dist
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ffmpeg-wasm-dist
           path: dist

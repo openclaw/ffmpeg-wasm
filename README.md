@@ -28,96 +28,13 @@ Keep wrapper code and generated FFmpeg binaries conceptually separate when this 
 
 Default refs:
 
-- FFmpeg: `n9.0.2`
+- FFmpeg: `n9.1`
 - LAME: `2badea1974ae36cb8312afe99cff1e6b3b5decee` from `ffmpegwasm/lame`
 - libvpx: `v1.17.0`
 - Runtime: Node 24+
-- Compiler: Emscripten 6.0.11 via `emcc`
+- Compiler: Emscripten 6.0.13 via `emcc`
 
-Enabled programs:
-
-- `ffmpeg`
-- `ffprobe`
-
-Enabled protocols:
-
-- `data`
-- `fd`
-- `file`
-- `pipe`
-
-Enabled demuxers:
-
-- `aac`
-- `flac`
-- `hls`
-- `image2`
-- `matroska`
-- `mov`
-- `mp3`
-- `mpegts`
-- `ogg`
-- `wav`
-
-Enabled muxers:
-
-- `image2`
-- `mov`
-- `mp4`
-- `mp3`
-- `null`
-- `rawvideo`
-- `segment`
-- `wav`
-- `webm`
-
-Enabled decoders:
-
-- `aac`
-- `flac`
-- `h263`
-- `h264`
-- `hevc`
-- `mpeg4`
-- `mjpeg`
-- `mp3`
-- `opus`
-- `pcm_s16le`
-- `png`
-- `vorbis`
-- `vp8`
-- `vp9`
-- `wrapped_avframe`
-
-Enabled encoders:
-
-- `h263`
-- `libmp3lame`
-- `libvpx` (VP8)
-- `mpeg4`
-- `opus`
-- `pcm_s16le`
-- `png`
-- `rawvideo`
-- `wrapped_avframe`
-
-Enabled filters:
-
-- `aformat`
-- `aresample`
-- `format`
-- `metadata`
-- `null`
-- `scale`
-- `select`
-- `showinfo`
-- `signalstats`
-
-External libraries:
-
-- `libmp3lame`
-- `libvpx`
-- `zlib`
+See the [build surface](docs/build-surface.md) for the full set of codecs, filters, formats, protocols and external libraries.
 
 Generated Node and browser FFmpeg/FFprobe files total about 4.5–4.7 MB per tool on current builds.
 
@@ -129,19 +46,19 @@ pnpm install
 
 Required system tools for a full wasm build:
 
-- Emscripten 6.0.11 compiler tools with `emcc`, `em++`, `emar`, and `emranlib` on `PATH`
-- Patched Node 24.22.1 or newer for the wrapper and compiler JavaScript tools
+- Emscripten 6.0.13 compiler tools with `emcc`, `em++`, `emar`, and `emranlib` on `PATH`
+- Patched Node 24.24.0 or newer for the wrapper and compiler JavaScript tools
 - Autotools for LAME
 - `make`, `pkg-config`, `nasm`, `yasm`
 
 Install only the compiler package through Emsdk's supported individual-tool
-route, so the SDK does not install its older bundled Node. From an Emsdk 6.0.11
+route, so the SDK does not install its older bundled Node. From an Emsdk 6.0.13
 checkout, with patched Node already on `PATH`:
 
 ```sh
 export EM_NODE_JS="$(node -p 'process.execPath')"
-./emsdk install releases-6.0.11
-./emsdk activate releases-6.0.11
+./emsdk install releases-6.0.13
+./emsdk activate releases-6.0.13
 source ./emsdk_env.sh
 ```
 
@@ -270,7 +187,7 @@ For direct package usage, import the TypeScript API and keep `dist/` next to the
 Override source refs per build:
 
 ```sh
-FFMPEG_VERSION=n9.0.2 LAME_REF=2badea1974ae36cb8312afe99cff1e6b3b5decee LIBVPX_REF=v1.17.0 pnpm build
+FFMPEG_VERSION=n9.1 LAME_REF=2badea1974ae36cb8312afe99cff1e6b3b5decee LIBVPX_REF=v1.17.0 pnpm build
 ```
 
 To keep the binary small, only add codecs, demuxers, muxers, filters, or protocols when a real caller needs them. Prefer adding one capability and extending `scripts/verify.ts` with a matching proof.
@@ -295,9 +212,6 @@ CI runs:
 
 CI intentionally builds from source instead of trusting checked-in wasm output. `dist/` is ignored and regenerated. The wasm job uploads `dist/`, converted media, a verification manifest, and both browser screenshots for inspection.
 
-Wrangler 4.153.0 and Miniflare use the workspace-pinned `workerd`
-1.20261023.1 for local Pages development. This runtime retains the certificate
-distrust policy verified with 1.20261021.1. Cloudflare manages the production
-Pages runtime.
+Wrangler and Miniflare use the workspace-pinned `workerd` for local Pages development. Cloudflare manages the production Pages runtime.
 
 See [RELEASING.md](RELEASING.md) for the source-only GitHub release procedure.

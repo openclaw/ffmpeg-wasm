@@ -7,9 +7,9 @@ description: "Install prerequisites and build the local wasm FFmpeg package."
 
 ## Requirements
 
-- Node 24+
-- pnpm 12.9.1+
-- Emscripten SDK 6.0.11 with `emcc`, `em++`, `emar`, and `emranlib`
+- Node 24+ (CI uses 24.24.0)
+- pnpm 12.30.1
+- Emscripten SDK 6.0.13 with `emcc`, `em++`, `emar`, and `emranlib`
 - Autotools, `make`, `pkg-config`, `nasm`, and `yasm`
 
 On macOS:
