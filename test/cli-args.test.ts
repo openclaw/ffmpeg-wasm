@@ -330,3 +330,13 @@ await test("per-stream options cannot silently target every stream of a type", (
   }
   assert.equal(cliArgumentError("ffmpeg", ["-codec:", "copy", "-bsf:v", ""]), undefined);
 });
+
+await test("explicit stream IDs and selectors may omit the default input index", () => {
+  for (const map of ["#0x2dc", "#1", "i:1", "v:0?", "a", "-a", "-0:v:0", "-#0x1"]) {
+    assert.equal(cliArgumentError("ffmpeg", ["-map", "0", "-map", map]), undefined);
+  }
+  for (const flag of ["-an", "-t", "-s", "-s:0", "-i", "-v", "-"]) {
+    assert.notEqual(cliArgumentError("ffmpeg", ["-map", flag]), undefined);
+  }
+  assert.equal(cliArgumentError("ffmpeg", ["-map", "-0:t"]), undefined);
+});

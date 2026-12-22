@@ -242,8 +242,13 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
         ? arg.slice(arg.startsWith("-/") ? 2 : 1).split(":", 1)[0]
         : "";
       const flagValue = signedValues.has(`${option}:${arg}`);
+      const negativeMap =
+        option === "map" &&
+        !fromFile &&
+        /^-(?:[vVasdtuiemptg](?:[:?]|$)|disp:|view:|vidx:|vpos:)/u.test(arg);
       if (
-        (scopeOptions.has(option) &&
+        (!negativeMap &&
+          scopeOptions.has(option) &&
           option !== "segment_list_flags" &&
           /^-(?:-|[a-z_?/])/iu.test(arg)) ||
         (!flagValue && isNamedOption(nextOption))
@@ -261,8 +266,8 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
         ) {
           return "Expected a start or end for each read interval";
         }
-        if (option === "map" && value.trim() && !/^-?(?:[0-9]|\[)/u.test(value.trim())) {
-          return "Expected an input index or filtergraph label after -map";
+        if (option === "map" && (value.trim() === "-" || /^-?(?:\?|:)/u.test(value.trim()))) {
+          return "Expected a stream selection after -map";
         }
         if (
           (option === "map_metadata" || option === "map_chapters") &&
