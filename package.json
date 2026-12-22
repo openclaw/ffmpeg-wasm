@@ -1,6 +1,6 @@
 {
   "name": "@steipete/ffmpeg-wasm-local",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Local lightweight FFmpeg/FFprobe WebAssembly build for browser and Node media workflows.",
   "license": "MIT",
