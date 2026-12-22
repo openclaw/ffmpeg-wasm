@@ -258,17 +258,16 @@ function missingSelector(
       return scope !== "g" && scope !== "s";
     }
   }
-  // Only -map gives a trailing question mark special meaning. Metadata values may contain colons.
-  const selector = optionalMap && text.endsWith("?") ? text.slice(0, -1) : text;
-  const tag = /(?:^|:)m:(?:[^:\\]|\\.)+:(?<value>.*)$/su.exec(selector)?.groups?.value;
+  // Parse metadata before optional mapping. A question mark within the tag is literal.
+  const tag = /(?:^|:)m:(?:[^:\\]|\\.)+:(?<value>.*)$/su.exec(text)?.groups?.value;
   if (tag !== undefined) {
     const operand = optionalMap ? tag.split(/(?<!\\):/u, 1)[0] : tag;
-    if (optionalMap && tag !== "" && /(?<!\\):$/u.test(tag) && !text.endsWith(":?")) {
+    if (optionalMap && tag !== "" && /(?<!\\):$/u.test(tag)) {
       return true;
     }
-    return operand.trim() === "" && (operand !== "" || (optionalMap && text.endsWith("?")));
+    return operand.trim() === "" && (operand !== "" || (optionalMap && tag !== ""));
   }
-  return /(?<!\\):\s*\??$/u.test(selector);
+  return /(?<!\\):\s*\??$/u.test(text);
 }
 
 export function cliArgumentError(tool: Tool, args: string[]): string | undefined {

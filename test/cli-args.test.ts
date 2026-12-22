@@ -455,10 +455,11 @@ await test("metadata selectors may end with literal colons or question marks", (
 });
 
 await test("optional map delimiters cannot mask a whitespace-only metadata filter", () => {
-  for (const map of ["0:m:language:   :?", "0:m:language::?", "0:m:language:?"]) {
+  for (const map of ["0:m:language:   :?", "0:m:language::?"]) {
     assert.notEqual(cliArgumentError("ffmpeg", ["-map", map]), undefined);
   }
   assert.equal(cliArgumentError("ffmpeg", ["-map", "0:m:language:eng:?"]), undefined);
+  assert.equal(cliArgumentError("ffmpeg", ["-map", "0:m:title:?"]), undefined);
   assert.notEqual(cliArgumentError("ffmpeg", ["-map", "0:m:title:Part:"]), undefined);
   assert.equal(cliArgumentError("ffmpeg", ["-map", String.raw`0:m:title:Part\:`]), undefined);
 });
