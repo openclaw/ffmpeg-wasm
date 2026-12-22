@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject blank CLI arguments that could select every stream or write to a whitespace filename. Use regular files for file-backed selections and filenames, and prefix dash-leading paths with `./`. Keep native empty stream specifiers and attachment names, require a device for source and sink listings, and accept standalone `--version` on both CLIs.
+- Update the development cleanup tool to rimraf 6.1.6.
+
 ## 0.2.0 - 2026-12-21
 
 **Highlights:** FFprobe 9.1 can omit empty `programs` and `stream_groups` arrays from stream-only JSON. Concurrent playground requests now share a complete WebM sample, and the development tools include security fixes for ws, minimatch and semver.
