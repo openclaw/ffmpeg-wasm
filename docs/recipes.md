@@ -8,7 +8,7 @@ description: "Common media tasks supported by the lightweight wasm build."
 ## Probe JSON Streams
 
 ```sh
-ffprobe-wasm -v quiet -print_format json -show_format -show_streams input.mp4
+ffprobe-wasm -v quiet -of json -show_format -show_streams input.mp4
 ```
 
 ## Extract MP3 Audio
