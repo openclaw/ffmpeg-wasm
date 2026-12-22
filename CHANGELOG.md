@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-22
+
+**Highlights:** FFmpeg and FFprobe now reject blank arguments that could select every stream or write to a whitespace-only filename. Both CLIs also accept `--version` on its own.
+
 - Reject blank CLI arguments that could select every stream or write to a whitespace filename. Use regular files for file-backed selections and filenames, and prefix dash-leading paths with `./`. Keep native empty stream specifiers and attachment names, require a device for source and sink listings, and accept standalone `--version` on both CLIs.
 - Update the development cleanup tool to rimraf 6.1.6.
 
