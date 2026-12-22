@@ -365,3 +365,100 @@ await test("a missing log level must not redirect media to a codec level", () =>
     assert.equal(cliArgumentError("ffprobe", [flag, "-level", "3"]), undefined);
   }
 });
+
+await test("protocol allowlists can start with a native exclusion", () => {
+  for (const tool of ["ffmpeg", "ffprobe"] as const) {
+    assert.equal(
+      cliArgumentError(tool, ["-protocol_whitelist", "-file,pipe", "-i", "pipe:0"]),
+      undefined,
+    );
+    assert.notEqual(cliArgumentError(tool, ["-protocol_whitelist", "-file,file,pipe"]), undefined);
+    assert.match(cliArgumentError(tool, ["-protocol_whitelist", "-fd", "3"]) ?? "", /Missing/u);
+    assert.match(cliArgumentError(tool, ["-protocol_whitelist", "-hide_banner"]) ?? "", /Missing/u);
+  }
+});
+
+await test("an empty metadata value is distinct from a missing stream index", () => {
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map", "0:m:title:   "]), undefined);
+  assert.equal(cliArgumentError("ffprobe", ["-select_streams", "m:title:"]), undefined);
+  assert.equal(
+    cliArgumentError("ffmpeg", ["-map", "0:m:title:", "-c:m:title:", "copy"]),
+    undefined,
+  );
+  assert.notEqual(cliArgumentError("ffprobe", ["-select_streams", "a:"]), undefined);
+});
+
+await test("empty metadata values only apply to stream-scoped metadata maps", () => {
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", "0:g:m:title:"]), undefined);
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata:g:m:title:", "0:g"]), undefined);
+  assert.equal(cliArgumentError("ffmpeg", ["-map_metadata:s:m:title:", "0:s:m:title:"]), undefined);
+});
+
+await test("stream selection belongs in the map value and chapter indices are required", () => {
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map:m:language:", "0"]), undefined);
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", "0:c:?"]), undefined);
+});
+
+await test("only stream-scoped metadata options accept an empty tag value selector", () => {
+  for (const flag of ["-metadata", "-keep_metadata", "-map_metadata"]) {
+    assert.notEqual(cliArgumentError("ffmpeg", [`${flag}:c:m:language:`, "title="]), undefined);
+    assert.equal(cliArgumentError("ffmpeg", [`${flag}:s:m:language:`, "0:g"]), undefined);
+  }
+});
+
+await test("chapter and program metadata require an explicit index", () => {
+  for (const scope of ["c", "p"]) {
+    assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", `0:${scope}`]), undefined);
+    assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", `:${scope}:1`]), undefined);
+    assert.equal(cliArgumentError("ffmpeg", ["-map_metadata", `0:${scope}:0x1`]), undefined);
+    assert.notEqual(cliArgumentError("ffmpeg", [`-metadata:${scope}`, "title="]), undefined);
+    assert.equal(
+      cliArgumentError("ffmpeg", [`-map_metadata:${scope}:0`, `0:${scope}:1`]),
+      undefined,
+    );
+  }
+});
+
+await test("metadata indices tolerate line endings but protocol names match literally", () => {
+  assert.equal(cliArgumentError("ffmpeg", ["-map_metadata", "0:c:0\n"]), undefined);
+  assert.equal(cliArgumentError("ffmpeg", ["-map_metadata", "0:c: 1"]), undefined);
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", "0:c:\u00A01"]), undefined);
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", "\u00A01:c:1"]), undefined);
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", "0:c:  "]), undefined);
+  assert.notEqual(
+    cliArgumentError("ffprobe", ["-protocol_whitelist", "file, -file,pipe"]),
+    undefined,
+  );
+});
+
+await test("metadata opt-outs do not select a chapter or program", () => {
+  for (const flag of ["-map_metadata:c", "-map_metadata:p"]) {
+    for (const value of ["-1", "-1:s", "-1:c", "-1:s:a", "-0x01:p", "-01:g"]) {
+      assert.equal(cliArgumentError("ffmpeg", [flag, value]), undefined);
+    }
+    assert.notEqual(cliArgumentError("ffmpeg", [flag, "0:g"]), undefined);
+  }
+});
+
+await test("metadata mappings require the whole input index and a scope delimiter", () => {
+  for (const value of ["08", "0 c", "0x", "0.5:g"]) {
+    assert.notEqual(cliArgumentError("ffmpeg", ["-map_metadata", value]), undefined);
+  }
+  assert.equal(cliArgumentError("ffmpeg", ["-map_metadata", "0x1:g"]), undefined);
+});
+
+await test("metadata selectors may end with literal colons or question marks", () => {
+  for (const selector of ["m:title:Part:?", "m:title:Part:", "m:title:?"]) {
+    assert.equal(cliArgumentError("ffprobe", ["-select_streams", selector]), undefined);
+    assert.equal(cliArgumentError("ffmpeg", ["-reference_stream", selector]), undefined);
+  }
+});
+
+await test("optional map delimiters cannot mask a whitespace-only metadata filter", () => {
+  for (const map of ["0:m:language:   :?", "0:m:language::?", "0:m:language:?"]) {
+    assert.notEqual(cliArgumentError("ffmpeg", ["-map", map]), undefined);
+  }
+  assert.equal(cliArgumentError("ffmpeg", ["-map", "0:m:language:eng:?"]), undefined);
+  assert.notEqual(cliArgumentError("ffmpeg", ["-map", "0:m:title:Part:"]), undefined);
+  assert.equal(cliArgumentError("ffmpeg", ["-map", String.raw`0:m:title:Part\:`]), undefined);
+});

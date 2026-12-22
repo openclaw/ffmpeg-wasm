@@ -240,6 +240,37 @@ function localOptionValue(path: string): string | undefined {
   }
 }
 
+function missingSelector(
+  text: string,
+  metadataMap = false,
+  optOut = false,
+  optionalMap = false,
+): boolean {
+  if (metadataMap && text.includes(":")) {
+    const scope = text.slice(text.indexOf(":") + 1).trimEnd();
+    if (optOut && (scope === "c" || scope === "p")) {
+      return false;
+    }
+    if (scope.startsWith("c") || scope.startsWith("p")) {
+      return !/^[cp]:[ \t\n\r\v\f]*\+?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)$/u.test(scope);
+    }
+    if (!scope.startsWith("s:")) {
+      return scope !== "g" && scope !== "s";
+    }
+  }
+  // Only -map gives a trailing question mark special meaning. Metadata values may contain colons.
+  const selector = optionalMap && text.endsWith("?") ? text.slice(0, -1) : text;
+  const tag = /(?:^|:)m:(?:[^:\\]|\\.)+:(?<value>.*)$/su.exec(selector)?.groups?.value;
+  if (tag !== undefined) {
+    const operand = optionalMap ? tag.split(/(?<!\\):/u, 1)[0] : tag;
+    if (optionalMap && tag !== "" && /(?<!\\):$/u.test(tag) && !text.endsWith(":?")) {
+      return true;
+    }
+    return operand.trim() === "" && (operand !== "" || (optionalMap && text.endsWith("?")));
+  }
+  return /(?<!\\):\s*\??$/u.test(selector);
+}
+
 export function cliArgumentError(tool: Tool, args: string[]): string | undefined {
   let positional = false;
   let pending = "";
@@ -275,12 +306,17 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
         option === "map" &&
         !fromFile &&
         /^-(?:[vVasdtuiemptg](?:[:?]|$)|disp:|view:|vidx:|vpos:)/u.test(arg);
+      const excludedProtocol =
+        option === "protocol_whitelist" &&
+        !fromFile &&
+        /^-[a-z][a-z0-9+._-]*(?:,-?[a-z][a-z0-9+._-]*)+$/u.test(arg);
       if (
-        (!negativeMap &&
+        !excludedProtocol &&
+        ((!negativeMap &&
           scopeOptions.has(option) &&
           option !== "segment_list_flags" &&
           /^-(?:-|[a-z_?/])/iu.test(arg)) ||
-        (!flagValue && isNamedOption(nextOption))
+          (!flagValue && isNamedOption(nextOption)))
       ) {
         return `Missing argument for ${pending}`;
       }
@@ -299,9 +335,18 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
           return "Expected a stream selection after -map";
         }
         if (
-          (option === "map_metadata" || option === "map_chapters") &&
+          option === "map_metadata" &&
           value.trim() &&
-          !/^[+-]?[0-9]/u.test(value.trim())
+          !/^[ \t\n\r\v\f]*[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)$/u.test(
+            value.trimEnd().split(":", 1)[0],
+          )
+        ) {
+          return `Expected an input index after ${pending}`;
+        }
+        if (
+          option === "map_chapters" &&
+          value.trim() &&
+          !/^[ \t\n\r\v\f]*[+-]?[0-9]/u.test(value)
         ) {
           return `Expected an input index after ${pending}`;
         }
@@ -311,10 +356,16 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
           "reference_stream",
           "map_metadata",
         ].includes(option);
+        // A negative input disables automatic metadata copying without selecting a chapter.
+        const optOut =
+          option === "map_metadata" &&
+          /^-(?:[1-9][0-9]*|0[0-7]*[1-7][0-7]*|0[xX]0*[1-9a-fA-F][0-9a-fA-F]*)$/u.test(
+            value.trim().split(":", 1)[0],
+          );
         if (
           streamSelector &&
-          (/(?<!\\):\s*\??$/u.test(value.trim()) ||
-            (option === "map_metadata" && /(?<!\\):\s*$/u.test(pending)))
+          (missingSelector(value, option === "map_metadata", optOut, option === "map") ||
+            (option === "map_metadata" && missingSelector(pending, true, optOut)))
         ) {
           return `Expected a stream selector after the colon in ${pending}`;
         }
@@ -328,6 +379,19 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
           !(value === "" && emptyAllowed)
         ) {
           return `Expected a non-blank argument after ${pending}`;
+        }
+        if (option === "protocol_whitelist") {
+          const protocols = new Set(value.split(","));
+          if (
+            [...protocols].some(
+              (entry) =>
+                !/^-?[a-z][a-z0-9+._-]*$/u.test(entry) ||
+                entry !== entry.trim() ||
+                protocols.has(`-${entry}`),
+            )
+          ) {
+            return "Expected a nonempty protocol list without conflicting entries";
+          }
         }
         if (
           option === "protocol_blacklist" &&
@@ -356,12 +420,22 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
       positional = true;
       continue;
     }
+    if (
+      /^-\/?(?:map|map_chapters|select_streams|reference_stream|show_entries|read_intervals):/u.test(
+        arg,
+      )
+    ) {
+      return "Put the stream selector in the option value";
+    }
     // A bare -codec: applies to all streams, but -codec:v: has lost its track index.
     const selector = arg.slice(arg.indexOf(":") + 1);
+    const scopedMetadata = /^-\/?(?:keep_)?metadata:/u.test(arg);
     if (
+      !/^-\/?map_metadata:/u.test(arg) &&
       arg.includes(":") &&
       selector !== "" &&
-      (!selector.trim() || /(?<!\\):\s*$/u.test(selector))
+      (!selector.trim() ||
+        (scopedMetadata ? missingSelector(arg, true) : missingSelector(selector)))
     ) {
       return `Expected a stream selector after the colon in ${arg}`;
     }
