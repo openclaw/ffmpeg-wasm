@@ -340,3 +340,28 @@ await test("explicit stream IDs and selectors may omit the default input index",
   }
   assert.equal(cliArgumentError("ffmpeg", ["-map", "-0:t"]), undefined);
 });
+
+await test("both loglevel spellings can remove the level prefix", () => {
+  for (const tool of ["ffmpeg", "ffprobe"] as const) {
+    for (const flag of ["-v", "-loglevel"]) {
+      assert.equal(cliArgumentError(tool, [flag, "-level", "-i", "input.mp4"]), undefined);
+      assert.match(cliArgumentError(tool, [flag, "-an"]) ?? "", /Missing/u);
+    }
+  }
+});
+
+await test("a missing log level must not redirect media to a codec level", () => {
+  for (const flag of ["-v", "-loglevel"]) {
+    assert.match(cliArgumentError("ffmpeg", [flag, "-level", "3", "out.wav"]) ?? "", /Ambiguous/u);
+    for (const value of ["0x3", "3e0", "3.e0", "3.1", "unknown", "default", "1+2", "1/2"]) {
+      assert.match(
+        cliArgumentError("ffmpeg", [flag, "-level", value, "out.wav"]) ?? "",
+        /Ambiguous/u,
+      );
+    }
+    for (const output of ["./3", "out.wav", "out.rgb", "out.YUV", "image.jpg", "pipe:1", "-"]) {
+      assert.equal(cliArgumentError("ffmpeg", [flag, "-level", output]), undefined);
+    }
+    assert.equal(cliArgumentError("ffprobe", [flag, "-level", "3"]), undefined);
+  }
+});

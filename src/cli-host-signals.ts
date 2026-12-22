@@ -183,6 +183,8 @@ const valueOptions = new Set(
 
 // Some negative flag operands are also option names in the compiled tool.
 const signedValues = new Set([
+  "loglevel:-level",
+  "v:-level",
   "fflags:-bitexact",
   "fflags:-flush_packets",
   "flags:-bitexact",
@@ -196,6 +198,17 @@ const signedValues = new Set([
   "disposition:-original",
   "disposition:-metadata",
 ]);
+
+// Output suffixes from -h muxer for this build, plus common raw and MP4 variants.
+const outputExtensions = new Set(
+  `
+  yuv rgb raw pcm mp4 m4a m4v mov webm wav mp3
+  bmp dpx exr jls jpeg jpg jxs jxl ljpg pam pbm pcx pfm pgm pgmyuv phm png ppm sgi
+  tga tif tiff jp2 j2c j2k xwd sun ras rs im1 im8 im24 sunras vbn xbm xface pix y avif qoi hdr wbmp
+`
+    .trim()
+    .split(/\s+/u),
+);
 
 function isSwitch(name: string): boolean {
   return switches.has(name) || (name.startsWith("no") && switches.has(name.slice(2)));
@@ -230,7 +243,7 @@ function localOptionValue(path: string): string | undefined {
 export function cliArgumentError(tool: Tool, args: string[]): string | undefined {
   let positional = false;
   let pending = "";
-  for (const arg of args) {
+  for (const [index, arg] of args.entries()) {
     if (pending !== "") {
       const fromFile = pending.startsWith("-/");
       const [option] = pending.slice(fromFile ? 2 : 1).split(":", 1);
@@ -242,6 +255,22 @@ export function cliArgumentError(tool: Tool, args: string[]): string | undefined
         ? arg.slice(arg.startsWith("-/") ? 2 : 1).split(":", 1)[0]
         : "";
       const flagValue = signedValues.has(`${option}:${arg}`);
+      // Encoder levels can be expressions. Require a distinguishable output path after a log toggle.
+      const next = args[index + 1];
+      if (
+        tool === "ffmpeg" &&
+        flagValue &&
+        arg === "-level" &&
+        next !== undefined &&
+        !next.startsWith("-") &&
+        !/^(?:\.{0,2}\/|(?:file|pipe|fd):)/iu.test(next) &&
+        !(
+          next.includes(".") &&
+          outputExtensions.has(next.slice(next.lastIndexOf(".") + 1).toLowerCase())
+        )
+      ) {
+        return "Ambiguous -level value. Specify the log level or prefix the output path with ./";
+      }
       const negativeMap =
         option === "map" &&
         !fromFile &&
