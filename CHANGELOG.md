@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wait seven days before Dependabot proposes routine GitHub Actions updates.
+
 ## 0.2.1 - 2026-12-22
 
 **Highlights:** FFmpeg and FFprobe now reject blank arguments that could select every stream or write to a whitespace-only filename. Both CLIs also accept `--version` on its own.
